@@ -1,0 +1,43 @@
+#include "LargeIntegerRef.hpp"
+
+#include "LargeIntegers.hpp"
+
+namespace samet {
+
+LargeIntegerRef::LargeIntegerRef(LargeInteger * value) : value{value} {}
+
+LargeIntegerRef LargeIntegerRef::make() {
+    return LargeIntegerRef{LargeInteger::make()};
+}
+
+LargeIntegerRef LargeIntegerRef::make(int64_t const small_value) {
+    return LargeIntegerRef{LargeInteger::make(small_value)};
+}
+
+LargeIntegerRef & LargeIntegerRef::operator+=(int64_t const small_value) {
+    *value += small_value;
+    return *this;
+}
+
+LargeIntegerRef & LargeIntegerRef::operator+=(LargeIntegerRef const & rhs) {
+    *value += *rhs.value;
+    return *this;
+}
+
+LargeIntegerRef::~LargeIntegerRef() {
+    LargeInteger::release(value);
+}
+
+bool LargeIntegerRef::is_negative() const {
+    return value->is_negative();
+}
+
+bool LargeIntegerRef::fits_small() const {
+    return value->fits_small();
+}
+
+int LargeIntegerRef::compare_abs(LargeIntegerRef const & other) const {
+    return value->compare_abs(*other.value);
+}
+
+} // namespace samet

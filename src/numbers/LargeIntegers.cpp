@@ -1,0 +1,127 @@
+#include "LargeIntegers.hpp"
+
+#include <cassert>
+
+#define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
+
+namespace samet {
+
+class Pool {
+    std::stack<LargeInteger, std::deque<LargeInteger>> store; // deque ensures stability of pointers
+    std::stack<LargeInteger *, std::vector<LargeInteger *>> pool;
+
+public:
+    LargeInteger * get();
+    void release(LargeInteger *);
+};
+
+static thread_local Pool pool;
+
+LargeInteger * LargeInteger::make() {
+    return pool.get();
+}
+
+LargeInteger * LargeInteger::make(int64_t small_value) {
+    auto value = pool.get();
+    value->set(small_value);
+    return value;
+}
+
+void LargeInteger::release(LargeInteger * value) {
+    pool.release(value);
+}
+
+int LargeInteger::compare_abs(LargeInteger const & rhs) const {
+    auto const & lhs = *this;
+    auto const & a = lhs.limbs;
+    auto const & b = rhs.limbs;
+
+    if (a.size() != b.size()) return a.size() < b.size() ? -1 : 1;
+
+    for (size_t i = a.size(); i-- > 0;) {
+        if (a[i] < b[i]) return -1;
+        if (a[i] > b[i]) return 1;
+    }
+    return 0;
+}
+
+void LargeInteger::set(int64_t const value) {
+    limbs.clear();
+    this->negative = (value < 0);
+    if (value == 0) { return; }
+    uint64_t const absolute_value = value == std::numeric_limits<int64_t>::min()
+                                        ? (static_cast<uint64_t>(1) << 63)
+                                        : static_cast<uint64_t>(value < 0 ? -value : value);
+    limbs.push_back(absolute_value);
+}
+
+LargeInteger & LargeInteger::operator+=(int64_t const rhs) {
+    if (rhs == 0) { return *this; }
+
+    bool const rhs_negative = rhs < 0;
+    uint64_t const abs_rhs = rhs == INT64_MIN ? static_cast<uint64_t>(1) << 63 : (rhs_negative ? -rhs : rhs);
+
+    if (limbs.empty()) {
+        assert(abs_rhs != 0);
+        limbs.push_back(abs_rhs);
+        negative = rhs_negative;
+        return *this;
+    }
+
+    // same sign -> just add magnitude
+    if (negative == rhs_negative) {
+        uint64_t carry = abs_rhs;
+        size_t i = 0;
+        while (carry and i < limbs.size()) {
+            uint64_t const sum = limbs[i] + carry;
+            carry = (sum < limbs[i]) ? 1 : 0;
+            limbs[i] = sum;
+            ++i;
+        }
+        if (carry) limbs.push_back(carry);
+        return *this;
+    }
+
+    // different sign, same magnitude
+    if (limbs.size() == 1 and limbs[0] == abs_rhs) {
+        limbs.clear();
+        negative = false;
+        return *this;
+    }
+
+    bool const lhs_larger = limbs.size() > 1 or (limbs.size() == 1 and limbs[0] > abs_rhs);
+    if (lhs_larger) {
+        uint64_t borrow = abs_rhs;
+        size_t i = 0;
+        while (borrow and i < limbs.size()) {
+            uint64_t const current_limb = limbs[i];
+            if (current_limb >= borrow) {
+                limbs[i] = current_limb - borrow;
+                borrow = 0;
+            } else {
+                limbs[i] = std::numeric_limits<uint64_t>::max() - (borrow - current_limb - 1);
+                borrow = 1;
+            }
+            ++i;
+        }
+
+        // Trim leading zeros
+        while (not limbs.empty() and limbs.back() == 0) {
+            limbs.pop_back();
+        }
+        return *this;
+
+    } else // value of this < abs_rhs
+    {
+        assert(limbs.size() == 1 and limbs[0] < abs_rhs);
+        limbs[0] = abs_rhs - limbs[0];
+        negative = rhs_negative;
+        return *this;
+    }
+}
+
+LargeInteger & LargeInteger::operator+=(LargeInteger const & rhs) {
+    UNIMPLEMENTED;
+}
+
+} // namespace samet
