@@ -4,8 +4,6 @@ project(samet LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 
-set(CMAKE_SOURCE_DIR "src")
-
 set(VALID_BUILD_TYPES "Debug" "Release" "RelWithDebInfo" "MinSizeRel")
 
 #Set the default build type if this is the first time cmake is run and nothing has been set
@@ -21,4 +19,10 @@ if(_build_type_index EQUAL -1)
   message(FATAL_ERROR "Invalid build type: ${CMAKE_BUILD_TYPE}. Valid options are: ${VALID_BUILD_TYPES}")
 endif()
 
-add_subdirectory(${CMAKE_SOURCE_DIR})
+include(CTest)
+
+
+add_subdirectory(src)
+if(BUILD_TESTING)
+add_subdirectory(test)
+endif()
