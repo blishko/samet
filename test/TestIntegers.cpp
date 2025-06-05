@@ -28,3 +28,19 @@ REGISTER_TEST(Test_Comparison_EQ) {
     ASSERT_TRUE(Integer{0} == Integer{0});
     ASSERT_TRUE(Integer{-1} == Integer{-1});
 }
+
+REGISTER_TEST(Test_Addition) {
+    Integer zero{0};
+    Integer one{1};
+    Integer ten{10};
+    Integer twenty{20};
+    Integer minus_ten{-10};
+    Integer max_int64{std::numeric_limits<int64_t>::max()};
+    Integer min_int64{std::numeric_limits<int64_t>::min()};
+    ASSERT_EQ(ten + ten, twenty);
+    ASSERT_NEQ(ten + ten, ten);
+    ASSERT_EQ(ten + zero, ten);
+    ASSERT_EQ(ten + minus_ten, zero);
+    ASSERT_NEQ(minus_ten + minus_ten, zero);
+    ASSERT_EQ(max_int64 + min_int64 + one, zero);
+}

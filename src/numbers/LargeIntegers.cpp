@@ -1,6 +1,7 @@
 #include "LargeIntegers.hpp"
 
 #include <cassert>
+#include <stack>
 
 #define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
 
@@ -42,6 +43,14 @@ LargeInteger * LargeInteger::make(int64_t small_value) {
     value->set(small_value);
     return value;
 }
+
+LargeInteger * LargeInteger::copy() const {
+    auto const clone = LargeInteger::make();
+    clone->negative = this->negative;
+    clone->limbs = this->limbs;
+    return clone;
+}
+
 
 void LargeInteger::release(LargeInteger * value) {
     pool.release(value);

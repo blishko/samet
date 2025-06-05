@@ -18,6 +18,19 @@ public:
     LargeIntegerRef & operator+=(int64_t);
     LargeIntegerRef & operator+=(LargeIntegerRef const &);
 
+    LargeIntegerRef(LargeIntegerRef && other)  noexcept : value(other.value) {
+        other.value = nullptr;
+    }
+
+    LargeIntegerRef(LargeIntegerRef const &);;
+
+    LargeIntegerRef & operator=(LargeIntegerRef && other)  noexcept {
+        std::swap(value, other.value);
+        return *this;
+    }
+
+    LargeIntegerRef & operator=(LargeIntegerRef const &) = delete;
+
 private:
     explicit LargeIntegerRef(LargeInteger *);
     LargeInteger * value;

@@ -2,8 +2,6 @@
 #define SAMET_LARGEINTEGERS_HPP
 
 #include <cstdint>
-#include <deque>
-#include <stack>
 #include <vector>
 
 namespace samet {
@@ -22,6 +20,14 @@ public:
     static LargeInteger * make();
     static LargeInteger * make(int64_t);
     static void release(LargeInteger *);
+
+    LargeInteger() = default;
+    LargeInteger(LargeInteger const &) = delete;
+    LargeInteger(LargeInteger &&) = delete;
+    LargeInteger & operator=(LargeInteger const &) = delete;
+    LargeInteger & operator=(LargeInteger &&) = delete;
+
+    [[nodiscard]] LargeInteger * copy() const;
 
 private:
     bool negative = false;

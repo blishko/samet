@@ -19,6 +19,7 @@ public:
     Integer & operator+=(Integer const &);
     Integer & operator-=(Integer const &);
     Integer & operator*=(Integer const &);
+    Integer operator+(Integer const &) const;
 
     // Comparison
     friend std::strong_ordering operator<=>(Integer const & lhs, Integer const & rhs);

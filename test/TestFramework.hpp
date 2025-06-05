@@ -29,8 +29,12 @@ inline std::vector<TestCase>& getTestRegistry() {
 
 #define ASSERT_EQ(expected, actual) \
     if ((expected) != (actual)) { \
-        throw TestFailure("Assertion failed: " + std::string(#expected) + " == " + std::string(#actual) + \
-                          ", expected: " + std::to_string(expected) + ", got: " + std::to_string(actual)); \
+        throw TestFailure("Assertion failed: " + std::string(#expected) + " == " + std::string(#actual)); \
+    }
+
+#define ASSERT_NEQ(expected, actual) \
+    if ((expected) == (actual)) { \
+        throw TestFailure("Assertion failed: " + std::string(#expected) + " != " + std::string(#actual)); \
     }
 
 #define ASSERT_TRUE(condition) \

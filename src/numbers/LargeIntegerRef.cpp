@@ -14,6 +14,8 @@ LargeIntegerRef LargeIntegerRef::make(int64_t const small_value) {
     return LargeIntegerRef{LargeInteger::make(small_value)};
 }
 
+ LargeIntegerRef::LargeIntegerRef(LargeIntegerRef const & other) : value(other.value->copy()) {}
+
 LargeIntegerRef & LargeIntegerRef::operator+=(int64_t const small_value) {
     *value += small_value;
     return *this;
@@ -25,7 +27,7 @@ LargeIntegerRef & LargeIntegerRef::operator+=(LargeIntegerRef const & rhs) {
 }
 
 LargeIntegerRef::~LargeIntegerRef() {
-    LargeInteger::release(value);
+    if (value != nullptr) { LargeInteger::release(value); }
 }
 
 bool LargeIntegerRef::is_negative() const {
