@@ -27,6 +27,10 @@ public:
         return lhs <=> rhs == std::strong_ordering::equal;
     }
 
+    // helpers
+    [[nodiscard]] bool isZero() const;
+    [[nodiscard]] bool isOne() const;
+
 private:
     void force_large();
 

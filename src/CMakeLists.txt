@@ -4,4 +4,5 @@ target_sources(libsamet
         numbers/Integers.cpp
         numbers/LargeIntegerRef.cpp
         numbers/LargeIntegers.cpp
+        numbers/Rationals.cpp
     )

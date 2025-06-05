@@ -93,4 +93,13 @@ void Integer::force_large() {
     rep = LargeIntegerRef::make(small.value);
 }
 
+bool Integer::isZero() const {
+    return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == 0;
+}
+
+bool Integer::isOne() const {
+    return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == 1;
+}
+
+
 } // namespace samet

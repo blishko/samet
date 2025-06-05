@@ -1,4 +1,7 @@
-add_executable(test_runner main.cpp TestIntegers.cpp)
+add_executable(test_runner main.cpp
+        TestIntegers.cpp
+        TestRationals.cpp
+)
 target_include_directories(test_runner PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(test_runner libsamet)
 add_test(NAME Tests COMMAND test_runner)
