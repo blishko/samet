@@ -17,6 +17,22 @@ public:
 
 static thread_local Pool pool;
 
+LargeInteger * Pool::get() {
+    LargeInteger * p;
+    if (not pool.empty()) {
+        p = pool.top();
+        pool.pop();
+    } else {
+        p = &store.emplace();
+    }
+    return p;
+}
+
+void Pool::release(LargeInteger * p) {
+    pool.push(p);
+}
+
+
 LargeInteger * LargeInteger::make() {
     return pool.get();
 }
@@ -123,5 +139,10 @@ LargeInteger & LargeInteger::operator+=(int64_t const rhs) {
 LargeInteger & LargeInteger::operator+=(LargeInteger const & rhs) {
     UNIMPLEMENTED;
 }
+
+bool LargeInteger::fits_small() const {
+    UNIMPLEMENTED;
+}
+
 
 } // namespace samet

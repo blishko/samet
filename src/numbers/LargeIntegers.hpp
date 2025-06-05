@@ -10,12 +10,12 @@ namespace samet {
 
 class LargeInteger {
 public:
-    bool fits_small() const;
-    int compare_abs(LargeInteger const & other) const;
+    [[nodiscard]] bool fits_small() const;
+    [[nodiscard]] int compare_abs(LargeInteger const & other) const;
     LargeInteger & operator+=(LargeInteger const & rhs);
     LargeInteger & operator+=(int64_t rhs);
 
-    bool is_negative() const { return negative; }
+    [[nodiscard]] bool is_negative() const { return negative; }
 
     void set(int64_t value);
 
