@@ -15,6 +15,9 @@ public:
     bool is_negative() const;
     bool fits_small() const;
     int compare_abs(LargeIntegerRef const & other) const;
+    uint64_t hash() const;
+
+
     LargeIntegerRef & operator+=(int64_t);
     LargeIntegerRef & operator+=(LargeIntegerRef const &);
 

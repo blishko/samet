@@ -101,5 +101,15 @@ bool Integer::isOne() const {
     return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == 1;
 }
 
+uint64_t Integer::hash() const {
+    // Example for simple limb-based hash
+    if (std::holds_alternative<Small>(rep)) {
+        return std::hash<int64_t>()(std::get<Small>(rep).value);
+    } else {
+        auto const & large = std::get<LargeIntegerRef>(rep);
+        return large.hash();
+    }
+}
+
 
 } // namespace samet

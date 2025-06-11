@@ -29,6 +29,8 @@ public:
 
     [[nodiscard]] LargeInteger * copy() const;
 
+    uint64_t hash() const;
+
 private:
     bool negative = false;
     std::vector<uint64_t> limbs; // least-significant first

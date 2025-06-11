@@ -31,6 +31,8 @@ public:
     [[nodiscard]] bool isZero() const;
     [[nodiscard]] bool isOne() const;
 
+    uint64_t hash() const;
+
 private:
     void force_large();
 

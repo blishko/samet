@@ -42,4 +42,9 @@ int LargeIntegerRef::compare_abs(LargeIntegerRef const & other) const {
     return value->compare_abs(*other.value);
 }
 
+uint64_t LargeIntegerRef::hash() const {
+    return value->hash();
+}
+
+
 } // namespace samet

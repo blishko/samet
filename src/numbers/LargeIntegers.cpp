@@ -153,5 +153,13 @@ bool LargeInteger::fits_small() const {
     UNIMPLEMENTED;
 }
 
+uint64_t LargeInteger::hash() const {
+    std::size_t h = std::hash<bool>()(negative);
+    for (auto const & limb : limbs) {
+        h ^= std::hash<uint64_t>()(limb) + 0x9e3779b9 + (h << 6) + (h >> 2); // boost-like combine
+    }
+    return h;
+}
+
 
 } // namespace samet

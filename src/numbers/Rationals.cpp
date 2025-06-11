@@ -39,5 +39,14 @@ void Rational::normalize() {
     }
     UNIMPLEMENTED;
 }
+
+uint64_t Rational::hash(Rational const & rational) {
+    uint64_t const h1 = rational.numerator.hash();
+    uint64_t const h2 = rational.denominator.hash();
+
+    // Combine hashes — similar to boost::hash_combine
+    return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
+}
+
 }
 
