@@ -14,10 +14,13 @@ public:
     }
 
     Rational(int64_t numerator, int64_t denominator);
+    explicit Rational(int64_t const numerator) : Rational(numerator, 1) {}
 
     inline bool operator==(Rational const & other) const {
         return this->numerator == other.numerator and this->denominator == other.denominator;
     }
+
+    static uint64_t hash(Rational const & rational);
 private:
     void normalize();
 

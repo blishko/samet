@@ -1,0 +1,559 @@
+#include "TermManager.hpp"
+
+#include <algorithm>
+#include <numeric>
+
+#include "TermTable.hpp"
+
+#define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
+
+namespace samet::terms {
+
+TermManager::TermManager()
+{
+    term_table = std::make_unique<TermTable>();
+}
+
+TermManager::~TermManager() = default;
+
+void TermManager::set_term_name(term_t t, std::string const& name)
+{
+    term_table->set_term_name(t, name);
+}
+
+std::optional<std::string_view> TermManager::get_term_name(term_t t) const
+{
+    return term_table->get_term_name(t);
+}
+
+std::optional<term_t> TermManager::get_term_by_name(std::string const& name)
+{
+    return term_table->get_term_by_name(name);
+}
+
+type_t TermManager::get_type(term_t term) const
+{
+    return term_table->get_type(term);
+}
+
+std::span<const term_t> TermManager::get_args(term_t term) const
+{
+    return term_table->get_args(term);
+}
+
+term_t TermManager::get_fnc_symbol(term_t term) const
+{
+    return term_table-> get_fnc_symbol(term);
+}
+
+Kind TermManager::get_kind(term_t term) const
+{
+    return term_table->get_kind(term);
+}
+
+Rational const& TermManager::arithmetic_constant_value(term_t term) const
+{
+    return term_table->arithmetic_constant_value(term);
+}
+
+bool TermManager::is_arithmetic_constant(term_t term) const
+{
+    return term_table->is_arithmetic_constant(term);
+}
+
+bool TermManager::is_uninterpreted_constant(term_t term) const
+{
+    return term_table->is_uninterpreted_constant(term);
+}
+
+bool TermManager::is_uninterpreted(term_t term) const
+{
+    return is_uninterpreted_constant(term) || is_app(term);
+}
+
+bool TermManager::is_arithmetic_product(term_t term) const
+{
+    return term_table->is_arithmetic_product(term);
+}
+
+bool TermManager::is_arithmetic_polynomial(term_t term) const
+{
+    return term_table->is_arithmetic_polynomial(term);
+}
+
+bool TermManager::is_ite(term_t term) const
+{
+    return term_table->is_ite(term);
+}
+
+bool TermManager::is_app(term_t term) const
+{
+    return term_table->is_app(term);
+}
+
+term_t TermManager::var_of_product(term_t arithmetic_product) const
+{
+    return term_table->var_of_product(arithmetic_product);
+}
+
+Rational const& TermManager::coeff_of_product(term_t arithmetic_product) const
+{
+    return term_table->coeff_of_product(arithmetic_product);
+}
+
+term_t TermManager::mk_uninterpreted_constant(type_t type)
+{
+    return term_table->new_uninterpreted_constant(type);
+}
+
+// TODO: Maybe this should be in the rewriter?
+term_t TermManager::mk_term(Kind kind, std::span<term_t> args)
+{
+    switch (kind)
+    {
+    case Kind::ARITH_GE_ATOM:
+        assert(args.size() == 1);
+        return mk_arithmetic_geq(args[0], TermTable::zero_term);
+    case Kind::ARITH_EQ_ATOM:
+        assert(args.size() == 1);
+        return mk_arithmetic_eq(args[0], TermTable::zero_term);
+    case Kind::ARITH_BINARY_EQ_ATOM:
+        assert(args.size() == 2);
+        return mk_arithmetic_eq(args[0], args[1]);
+    case Kind::EQ_TERM:
+        assert(args.size() == 2);
+        return mk_binary_eq(args[0], args[1]);
+    case Kind::OR_TERM:
+        return mk_or(args);
+    case Kind::ARITH_PRODUCT:
+        return mk_arithmetic_times(args);
+    case Kind::ARITH_POLY:
+        return mk_arithmetic_plus(args);
+    case Kind::ITE_TERM:
+        assert(args.size() == 3);
+        return mk_ite(args[0], args[1], args[2]);
+    case Kind::APP_TERM:
+        return mk_app(args);
+    case Kind::UNINTERPRETED_TERM:
+    case Kind::ARITH_CONSTANT:
+        assert(false);
+        throw std::logic_error("Unexpected situation");
+    default:
+        throw std::logic_error("Case not covered!");
+    }
+}
+
+term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool not_app /* = false */)
+{
+    if (op == ">=")
+    {
+        assert(args.size() == 2);
+        return mk_arithmetic_geq(args[0], args[1]);
+    }
+    else if (op == "<=")
+    {
+        assert(args.size() == 2);
+        return mk_arithmetic_leq(args[0], args[1]);
+    }
+    else if (op == "<")
+    {
+        assert(args.size() == 2);
+        return mk_arithmetic_lt(args[0], args[1]);
+    }
+    else if (op == ">")
+    {
+        assert(args.size() == 2);
+        return mk_arithmetic_gt(args[0], args[1]);
+    }
+    else if (op == "=")
+    {
+        return mk_eq(args);
+    }
+    else if (op == "or")
+    {
+        return mk_or(args);
+    }
+    else if (op == "and")
+    {
+        return mk_and(args);
+    }
+    else if (op == "=>")
+    {
+        assert(args.size() == 2);
+        return mk_implies(args[0], args[1]);
+    }
+    else if (op == "not")
+    {
+        assert(args.size() == 1);
+        return terms::opposite_term(args[0]);
+    }
+    else if (op == "-")
+    {
+        if (args.size() == 1)
+        {
+            return mk_unary_minus(args[0]);
+        }
+        else
+        {
+            assert(args.size() == 2);
+            return mk_arithmetic_minus(args[0], args[1]);
+        }
+    }
+    else if (op == "+")
+    {
+        return mk_arithmetic_plus(args);
+    }
+    else if (op == "*")
+    {
+        return mk_arithmetic_times(args);
+    }
+    else if (op == "/")
+    {
+        assert(args.size() == 2);
+        return mk_divides(args[0], args[1]);
+    }
+    else if (op == "ite")
+    {
+        assert(args.size() == 3);
+        return mk_ite(args[0], args[1], args[2]);
+    }
+    else if (op == "xor")
+    {
+        assert(args.size() == 2);
+        return mk_xor(args[0], args[1]);
+    }
+    else if (op == "distinct")
+    {
+        std::vector<term_t> distinct_terms;
+        for (std::size_t i = 0; i < args.size(); ++i)
+        {
+            for (std::size_t j = i + 1; j < args.size(); ++j)
+            {
+                auto distinct_two = std::vector<term_t>{args[i], args[j]};
+                distinct_terms.push_back(terms::opposite_term(mk_eq(distinct_two)));
+            }
+        }
+        return mk_and(distinct_terms);
+    }
+    else if (not_app)
+    {
+        throw std::logic_error("unknown function symbol: " + op);
+    }
+    else
+    {
+        return mk_app(args);
+    }
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_app(std::string const& name, type_t ret_type, std::span<term_t> args)
+{
+    auto fnc_symbol = get_term_by_name(name);
+    assert(fnc_symbol.has_value());
+
+    std::vector<term_t> args_with_symbol = std::vector<term_t>();
+    args_with_symbol.push_back(fnc_symbol.value());
+
+    for (auto arg : args)
+    {
+        args_with_symbol.push_back(arg);
+    }
+
+    return term_table->app_term(ret_type, args_with_symbol);
+}
+
+term_t TermManager::mk_app(std::span<term_t> args)
+{
+    return term_table->app_term(get_type(args[0]), args);
+}
+
+term_t TermManager::mk_eq(std::span<term_t> args)
+{
+    if (args.size() == 2)
+    {
+        return mk_binary_eq(args[0], args[1]);
+    }
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_binary_eq(term_t t1, term_t t2)
+{
+    type_t type = get_type(t1);
+    if (type != get_type(t2)) {
+        throw std::logic_error("Types do not match");
+    }
+
+    if (type == type_t::real_type()) {
+        return mk_arithmetic_eq(t1, t2);
+    }
+    if (type == type_t::bool_type())
+    {
+        return mk_iff(t1, t2);
+    }
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_or(std::span<term_t> args)
+{
+    if (args.empty()) { return TermTable::false_term; }
+
+    // Sort arguments to easily detect true/false terms, duplicates, and opposite pairs
+    std::ranges::sort(args);
+    term_t first = args[0];
+    if (first == TermTable::true_term) { return TermTable::true_term; }
+    uint32_t simplified_args_count = (first == TermTable::false_term ? 0 : 1);
+    term_t previous = first;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        term_t current = args[i];
+        if (previous != current) { // otherwise just skip
+            if (current == opposite_term(previous)) { return TermTable::true_term; }
+            assert(current != TermTable::true_term and current != TermTable::false_term);
+            previous = current;
+            args[simplified_args_count] = current;
+            ++simplified_args_count;
+        }
+    }
+    if (simplified_args_count <= 1) { return previous; } // Either false term or the unique non-false term
+    return term_table->or_term(args.first(simplified_args_count));
+}
+
+term_t TermManager::mk_and(std::span<term_t> args)
+{
+    for (term_t & arg : args)
+    {
+        arg = opposite_term(arg);
+    }
+    return opposite_term(mk_or(args));
+}
+
+term_t TermManager::mk_binary_or(term_t x, term_t y)
+{
+    if (x == y) { return x; }
+    if (x == TermTable::true_term) { return x; }
+    if (y == TermTable::true_term) { return y; }
+    if (x == TermTable::false_term) { return y; }
+    if (y == TermTable::false_term) { return x; }
+    if (opposite_term(x) == y) { return TermTable::true_term; }
+
+    std::array<term_t, 2> args {x, y};
+    if (y < x) { std::swap(args[0], args[1]); }
+    return term_table->or_term(args);
+}
+
+term_t TermManager::mk_binary_and(term_t x, term_t y)
+{
+    return opposite_term(mk_binary_or(opposite_term(x), opposite_term(y)));
+}
+
+term_t TermManager::mk_implies(term_t x, term_t y) {
+    return mk_binary_or(opposite_term(x), y);
+}
+
+term_t TermManager::mk_iff(term_t t1, term_t t2)
+{
+    // TODO: handle better?
+    return mk_binary_and(mk_implies(t1, t2), mk_implies(t2, t1));
+}
+
+term_t TermManager::mk_xor(term_t t1, term_t t2)
+{
+    // TODO: handle better?
+    return mk_binary_and(mk_binary_or(t1, t2), opposite_term(mk_binary_and(t1, t2)));
+}
+
+
+term_t TermManager::mk_integer_constant(std::string const& str)
+{
+    UNIMPLEMENTED;
+    // Rational rat(str.c_str());
+    // assert(rat.isInteger());
+    // return term_table->arithmetic_constant(rat);
+}
+
+term_t TermManager::mk_rational_constant(std::string const& str)
+{
+    UNIMPLEMENTED;
+    /*
+    // TODO: This should be revisited and checked if it can be improved
+    auto separator_position = str.find('.');
+    if (separator_position == std::string::npos)
+    {
+        return mk_integer_constant(str);
+    }
+    auto integral_part = str.substr(0, separator_position);
+    auto integral_value = Rational(integral_part.c_str()); // TODO: Make Rational accept string_view
+    std::string fractional_part = str.substr(separator_position + 1);
+    auto precision = Rational(1);
+    for (auto i = 0u; i < fractional_part.size(); ++i)
+    {
+        precision *= 10;
+    }
+
+    auto fractional_value = Rational(fractional_part.c_str());
+    auto gcd_value = gcd(precision, fractional_value);
+    auto num = fractional_value / gcd_value;
+    auto den = precision / gcd_value;
+    num = integral_value * den + num;
+    return term_table->arithmetic_constant(num / den);
+    */
+}
+
+bool TermManager::is_var_like(term_t t) const
+{
+    auto kind = get_kind(t);
+    assert(kind != Kind::ITE_TERM or get_type(t) == type_t::real_type());
+    return kind == Kind::UNINTERPRETED_TERM or kind == Kind::ITE_TERM or kind == Kind::APP_TERM;
+}
+
+term_t TermManager::direct_arithmetic_binary_equality(term_t t1, term_t t2)
+{
+    assert(t1 != t2);
+    assert(is_var_like(t1) or is_var_like(t2));
+    if (not is_var_like(t1) or (is_var_like(t2) and t2 < t1))
+    {
+        std::swap(t1, t2);
+    }
+    return term_table->arithmetic_binary_eq(t1, t2);
+}
+
+term_t TermManager::mk_arithmetic_leq(term_t t1, term_t t2)
+{
+    return mk_arithmetic_geq(t2, t1);
+}
+
+term_t TermManager::mk_arithmetic_lt(term_t t1, term_t t2)
+{
+    return opposite_term(mk_arithmetic_geq(t1, t2));
+}
+
+term_t TermManager::mk_arithmetic_gt(term_t t1, term_t t2)
+{
+    return mk_arithmetic_lt(t2, t1);
+}
+
+term_t TermManager::mk_arithmetic_geq(term_t t1, term_t t2)
+{
+    UNIMPLEMENTED;
+    // Transform to a form (t >= 0)
+    // term_t diff = mk_arithmetic_minus(t1, t2);
+    // if (term_table->is_arithmetic_constant(diff))
+    // {
+    //     return term_table->arithmetic_constant_value(diff) >= Rational(0) ? TermTable::true_term : TermTable::false_term;
+    // }
+    // return term_table->arithmetic_geq_zero(diff);
+}
+
+term_t TermManager::mk_arithmetic_plus(std::span<term_t> args) {
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_arithmetic_minus(term_t, term_t) {
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_arithmetic_times(std::span<term_t> args) {
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_divides(term_t, term_t) {
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_unary_minus(term_t) {
+    UNIMPLEMENTED;
+}
+
+term_t TermManager::mk_arithmetic_eq(term_t, term_t) {
+    UNIMPLEMENTED;
+}
+
+
+term_t TermManager::mk_ite(term_t i, term_t t, term_t e)
+{
+    assert(get_type(i) == type_t::bool_type());
+    type_t type1 = get_type(t);
+    if (get_type(e) != type1)
+    {
+        throw std::invalid_argument("Types in ITE do not match!");
+    }
+    if (type1 == type_t::bool_type())
+    {
+        return mk_bool_ite(i, t, e);
+    }
+    else if (type1 == type_t::real_type())
+    {
+        return mk_arithmetic_ite(i, t, e);
+    }
+    throw std::logic_error("UNREACHABLE!");
+}
+
+/*
+ * Simplifications:
+ *  ite c t t        --> t
+ *  ite true t e     --> t
+ *  ite false t e    --> e
+ *
+ *  ite c t (not t)  --> (c == t)
+ *
+ *  ite c c e        --> c or e
+ *  ite c t c        --> c and t
+ *  ite c (not c) e  --> (not c) and e
+ *  ite c t (not c)  --> (not c) or t
+ *
+ *  ite c true e     --> c or e
+ *  ite c false e    --> (not c) and e
+ *  ite c t false    --> c and t
+ *  ite c t true     --> (not c) or t
+ *
+ * Otherwise:
+ *  ite (not c) t e  --> ite c e t
+ */
+term_t TermManager::mk_bool_ite(term_t c, term_t t, term_t e)
+{
+    if (t == e) return t;
+    if (c == TermTable::true_term) return t;
+    if (c == TermTable::false_term) return e;
+
+    if (t == opposite_term(e)) return mk_iff(c, t);
+
+    if (c == t) return mk_binary_or(t, e);
+    if (c == e) return mk_binary_and(e, t);
+    if (c == opposite_term(t)) return mk_binary_and(t, e);
+    if (c == opposite_term(e)) return mk_binary_or(e, t);
+
+    if (t == TermTable::true_term) return mk_binary_or(c, e);
+    if (t == TermTable::false_term) return mk_binary_and(opposite_term(c), e);
+    if (e == TermTable::false_term) return mk_binary_and(c, t);
+    if (e == TermTable::true_term) return mk_binary_or(opposite_term(c), t);
+
+    if (is_negated(c))
+    {
+        c = opposite_term(c);
+        std::swap(t,e);
+    }
+    // TODO: Implement handling in TermTable
+    return mk_binary_and(mk_implies(c, t), mk_implies(opposite_term(c), e));
+    //return TermTable->ite_term(c,t,e);
+}
+
+term_t TermManager::mk_arithmetic_ite(term_t c, term_t t, term_t e)
+{
+    if (c == TermTable::true_term) return t;
+    if (c == TermTable::false_term) return e;
+    if (t == e) return t;
+
+    if (is_negated(c))
+    {
+        c = opposite_term(c);
+        std::swap(t, e);
+    }
+
+    return term_table->arithmetic_ite(c, t, e);
+}
+
+bool TermManager::is_negated(term_t t) const {
+    return terms::is_negated(t);
+}
+
+
+} // namespace samet::terms
