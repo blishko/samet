@@ -6,8 +6,16 @@
 #include <vector>
 #include <string>
 
+// For soft failure tracking
+extern thread_local int softFailureCount;
+
+inline void logSoftFailure(std::string const & message) {
+    std::cerr << "  [ EXPECT FAILED ] " << message << std::endl;
+    ++softFailureCount;
+}
+
 struct TestFailure : public std::runtime_error {
-    TestFailure(const std::string& msg) : std::runtime_error(msg) {}
+    explicit TestFailure(std::string const  & msg) : std::runtime_error(msg) {}
 };
 
 struct TestCase {
@@ -45,6 +53,26 @@ inline std::vector<TestCase>& getTestRegistry() {
 #define ASSERT_FALSE(condition) \
     if ((condition)) { \
         throw TestFailure("Assertion failed: " + std::string(#condition) + " is not false"); \
+    }
+
+#define EXPECT_EQ(expected, actual) \
+    if ((expected) != (actual)) { \
+        logSoftFailure("Expected " + std::string(#expected) + " == " + std::string(#actual)); \
+    }
+
+#define EXPECT_NEQ(expected, actual) \
+    if ((expected) == (actual)) { \
+        logSoftFailure("Expected " + std::string(#expected) + " != " + std::string(#actual)); \
+    }
+
+#define EXPECT_TRUE(condition) \
+    if (!(condition)) { \
+        logSoftFailure("Expected " + std::string(#condition) + " to be true"); \
+    }
+
+#define EXPECT_FALSE(condition) \
+    if ((condition)) { \
+        logSoftFailure("Expected " + std::string(#condition) + " to be false"); \
     }
 
 #endif // SAMET_TEST_FRAMEWORK_HPP

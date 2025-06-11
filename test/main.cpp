@@ -1,12 +1,21 @@
 #include "TestFramework.hpp"
 
+thread_local int softFailureCount = 0;
+
 int main() {
     int failed = 0;
     for (const auto & test : getTestRegistry()) {
         std::cout << "[ RUN      ] " << test.name << std::endl;
+        softFailureCount = 0;
         try {
             test.func();
-            std::cout << "[       OK ] " << test.name << std::endl;
+            if (softFailureCount > 0) {
+                std::cout << "[  FAILED  ] " << test.name << " (with " << softFailureCount << " expectation failure(s))" << std::endl;
+                failed++;
+            } else {
+                std::cout << "[       OK ] " << test.name << std::endl;
+            }
+
         } catch (const TestFailure& e) {
             std::cerr << "[  FAILED  ] " << test.name << "\n  Reason: " << e.what() << std::endl;
             failed++;
