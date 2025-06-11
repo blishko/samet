@@ -5,12 +5,40 @@
 #include <functional>
 #include <vector>
 #include <string>
+#include <unistd.h>
+
+enum class Color {
+    Default,
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Bold,
+};
+
+inline std::string colored(Color color, const std::string& text) {
+    if (!isatty(fileno(stdout))) return text;  // No color if not a terminal
+
+    const char* code = "";
+    switch (color) {
+        case Color::Red:    code = "\033[31m"; break;
+        case Color::Green:  code = "\033[32m"; break;
+        case Color::Yellow: code = "\033[33m"; break;
+        case Color::Blue:   code = "\033[34m"; break;
+        case Color::Bold:   code = "\033[1m";  break;
+        case Color::Default:
+        default:            return text;
+    }
+
+    const char* reset = "\033[0m";
+    return std::string(code) + text + reset;
+}
 
 // For soft failure tracking
 extern thread_local int softFailureCount;
 
 inline void logSoftFailure(std::string const & message) {
-    std::cerr << "  [ EXPECT FAILED ] " << message << std::endl;
+    std::cerr << colored(Color::Yellow, "  [ EXPECT FAILED ] ") << message << std::endl;
     ++softFailureCount;
 }
 
