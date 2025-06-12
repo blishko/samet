@@ -1,0 +1,39 @@
+#ifndef CONFLICTANALYSIS_HPP
+#define CONFLICTANALYSIS_HPP
+
+#include "ClauseAllocator.hpp"
+
+#include <sat/Types.hpp>
+
+namespace samet::sat::internal {
+
+class Context;
+
+struct ConflictAnalysisResult {
+    dec_lev_t backtrack_level = 0u;
+    Clause learnt_clause;
+};
+
+struct Conflict {
+    clauses::ClauseRef conflict_clause;
+};
+
+class ConflictAnalysis {
+public:
+    explicit ConflictAnalysis(Context const & context) : context(context) {}
+    ConflictAnalysisResult analyze_conflict(Conflict);
+    void new_var();
+private:
+    void process_literal(Literal l);
+    dec_lev_t compute_backtrack_level();
+
+    enum struct Flag : char { NOT_SEEN, SEEN };
+
+    Context const & context;
+    std::vector<Flag> var_flags;
+    std::size_t current_level_count = 0;
+    std::vector<Literal> learnt_clause;
+};
+}
+
+#endif //CONFLICTANALYSIS_HPP

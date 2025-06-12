@@ -1,0 +1,33 @@
+#ifndef ASSIGNMENT_HPP
+#define ASSIGNMENT_HPP
+
+#include <sat/Types.hpp>
+
+#include <optional>
+#include <vector>
+
+namespace samet::sat::internal {
+class Assignment {
+public:
+    bool is_true(Literal l) const;
+    bool is_false(Literal l) const;
+    bool has_value(Literal l) const;
+
+    void set(Literal l);
+    void unset(Literal l);
+
+    std::optional<Variable> get_unassigned() const;
+
+    std::size_t var_count() const;
+
+    void new_var();
+private:
+
+    enum class Value {NONE, TRUE, FALSE};
+    std::vector<Value> assignment;
+
+
+};
+}
+
+#endif //ASSIGNMENT_HPP

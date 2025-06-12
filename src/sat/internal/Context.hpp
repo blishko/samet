@@ -1,0 +1,68 @@
+#ifndef CONTEXT_HPP
+#define CONTEXT_HPP
+
+#include "Assignment.hpp"
+#include "ClauseAllocator.hpp"
+#include "ClauseDatabase.hpp"
+#include "ConflictAnalysis.hpp"
+#include "ImplicationGraph.hpp"
+#include "Trail.hpp"
+#include "Watchlists.hpp"
+
+#include <optional>
+#include <queue>
+
+namespace samet::sat::internal {
+
+class Context {
+public:
+    Context();
+    Result check();
+    Result add_original_clause(Clause c);
+
+    /// helper methods
+
+    [[nodiscard]] auto const & current_trail() const { return trail.get_trail(); }
+    [[nodiscard]] dec_lev_t current_decision_level() const { return trail.current_decision_level(); }
+    [[nodiscard]] dec_lev_t decision_level(Variable v) const { return implication_graph.decision_level(v); }
+    [[nodiscard]] implication_graph::Reason reason(Variable v) const { return implication_graph.reason(v); }
+    [[nodiscard]] Clause const & get_clause(clauses::ClauseRef clause_ref) const { return clause_allocator.get(clause_ref); }
+private:
+    class PropagationQueue {
+    public:
+        [[nodiscard]] bool is_empty() const { return queue.empty(); }
+        Literal pop_front() { Literal const res = queue.front(); queue.pop(); return res; }
+        void push_back(Literal const lit) { queue.push(lit); }
+        void clear() { while (not queue.empty()) queue.pop(); }
+    private:
+        std::queue<Literal> queue;
+    };
+
+    std::optional<Conflict> propagate();
+    std::optional<Literal> decide();
+    void process_assigned_literal(Literal lit, implication_graph::Reason reason);
+
+    std::optional<Conflict> external_propagate();
+    std::optional<Conflict> add_external_clause();
+
+    Result process_conflict(Conflict);
+    void backtrack(dec_lev_t);
+
+    enum struct ClauseTag {ORIGINAL, LEARNT};
+    clauses::ClauseRef attach_clause(Clause, ClauseTag);
+
+    void add_var(Variable v);
+    void new_var();
+
+    clauses::Database clause_database;
+    clauses::Allocator clause_allocator;
+    PropagationQueue propagation_queue;
+    Assignment assignment;
+    Watchlists watchlists;
+    implication_graph::Graph implication_graph;
+    ConflictAnalysis conflict_analysis;
+    Trail trail;
+};
+} // namespace samet::sat::internal
+
+#endif // CONTEXT_HPP
