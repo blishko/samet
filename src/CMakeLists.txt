@@ -9,6 +9,14 @@ target_sources(libsamet
         sat/internal/Assignment.cpp
         sat/internal/ConflictAnalysis.cpp
         sat/internal/Context.cpp
+        smt/egraph/Egraph.cpp
+        smt/egraph/internal/ClassTable.cpp
+        smt/egraph/internal/Context.cpp
+        smt/egraph/internal/CongruenceTable.cpp
+        smt/egraph/internal/Equalities.cpp
+        smt/egraph/internal/FactQueue.cpp
+        smt/egraph/internal/TermTable.cpp
+        smt/egraph/internal/UseVector.cpp
         terms/TermHashTable.cpp
         terms/TermManager.cpp
         terms/TermTable.cpp

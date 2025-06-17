@@ -1,4 +1,5 @@
 add_executable(test_runner main.cpp
+        TestEGraph.cpp
         TestIntegers.cpp
         TestRationals.cpp
         TestSATSolver.cpp

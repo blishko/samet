@@ -251,25 +251,10 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
     UNIMPLEMENTED;
 }
 
-term_t TermManager::mk_app(std::string const& name, type_t ret_type, std::span<term_t> args)
+term_t TermManager::mk_app(std::span<const term_t> args)
 {
-    auto fnc_symbol = get_term_by_name(name);
-    assert(fnc_symbol.has_value());
-
-    std::vector<term_t> args_with_symbol = std::vector<term_t>();
-    args_with_symbol.push_back(fnc_symbol.value());
-
-    for (auto arg : args)
-    {
-        args_with_symbol.push_back(arg);
-    }
-
-    return term_table->app_term(ret_type, args_with_symbol);
-}
-
-term_t TermManager::mk_app(std::span<term_t> args)
-{
-    return term_table->app_term(get_type(args[0]), args);
+    UNIMPLEMENTED;
+    // return term_table->app_term(get_type(args[0]), args);
 }
 
 term_t TermManager::mk_eq(std::span<term_t> args)

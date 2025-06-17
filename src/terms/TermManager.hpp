@@ -72,8 +72,8 @@ public:
      */
     term_t mk_uninterpreted_constant(type_t type);
 
-    term_t mk_app(std::string const& name, type_t ret_type, std::span<term_t> args);
-    term_t mk_app(std::span<term_t> args);
+    term_t mk_app(std::span<const term_t> args);
+    term_t mk_app(std::initializer_list<term_t> args) { return mk_app(std::span(args)); }
 
     /*
      * Boolean terms
