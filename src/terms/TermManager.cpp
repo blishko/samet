@@ -1,9 +1,13 @@
 #include "TermManager.hpp"
 
+#include "TermTable.hpp"
+#include "TypeTable.hpp"
+
+#include <utils/Macros.hpp>
+
 #include <algorithm>
 #include <numeric>
 
-#include "TermTable.hpp"
 
 #define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
 
@@ -12,6 +16,7 @@ namespace samet::terms {
 TermManager::TermManager()
 {
     term_table = std::make_unique<TermTable>();
+    type_table = std::make_unique<TypeTable>();
 }
 
 TermManager::~TermManager() = default;
@@ -554,6 +559,16 @@ term_t TermManager::mk_arithmetic_ite(term_t c, term_t t, term_t e)
 bool TermManager::is_negated(term_t t) const {
     return terms::is_negated(t);
 }
+
+
+type_t TermManager::mk_new_type(std::string name) {
+    return type_table->mk_new_type(std::move(name));
+}
+
+type_t TermManager::get_function_type(type_t range, std::span<const type_t> domain) {
+    return type_table->get_function_type(range, domain);
+}
+
 
 
 } // namespace samet::terms

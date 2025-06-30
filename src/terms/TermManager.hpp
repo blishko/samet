@@ -13,6 +13,7 @@
 namespace samet::terms {
 
 class TermTable;
+class TypeTable;
 
 /**
  * Class for creating and querying terms. This is an outward facing class which wraps the internal
@@ -21,6 +22,7 @@ class TermTable;
  */
 class TermManager {
     std::unique_ptr<TermTable> term_table;
+    std::unique_ptr<TypeTable> type_table;
 
 public:
     TermManager();
@@ -158,6 +160,15 @@ public:
 
     [[nodiscard]] Rational const& coeff_of_product(term_t arithmetic_product) const;
 
+    /*
+     *  Types
+     */
+
+    type_t mk_new_type(std::string name);
+    type_t get_function_type(type_t range, std::span<const type_t> domain);
+    type_t get_function_type(type_t const range, std::initializer_list<type_t> domain) {
+        return get_function_type(range, std::span(domain));
+    }
 private:
     term_t mk_bool_ite(term_t i, term_t t, term_t e);
     term_t mk_arithmetic_ite(term_t i, term_t t, term_t e);

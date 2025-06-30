@@ -12,5 +12,6 @@ target_sources(libsamet
         terms/TermHashTable.cpp
         terms/TermManager.cpp
         terms/TermTable.cpp
+        terms/TypeTable.cpp
     )
 target_include_directories(libsamet PUBLIC "${PROJECT_SOURCE_DIR}/src")

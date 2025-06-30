@@ -20,3 +20,14 @@ REGISTER_TEST(Test_Terms_ReuseTerms) {
     term_t or2 = manager.mk_binary_or(a,b);
     EXPECT_EQ(or1, or2);
 }
+
+REGISTER_TEST(Test_Terms_FunctionTypes) {
+    TermManager manager;
+    type_t tau = manager.mk_new_type("T");
+    type_t const sigma = manager.get_function_type(tau, {tau});
+    EXPECT_NEQ(tau, sigma);
+    term_t const f = manager.mk_uninterpreted_constant(sigma);
+    EXPECT_EQ(manager.get_type(f), sigma);
+    type_t const second_sigma = manager.get_function_type(tau, {tau});
+    EXPECT_EQ(sigma, second_sigma);
+}
