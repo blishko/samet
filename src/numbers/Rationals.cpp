@@ -1,9 +1,11 @@
 #include "Rationals.hpp"
 
+#include <utils/Todo.hpp>
+
 #include <cassert>
 #include <numeric>
 
-#define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
+
 
 namespace samet {
 
@@ -32,12 +34,12 @@ Rational::Rational(int64_t const numerator, int64_t const denominator) {
 }
 
 void Rational::normalize() {
-    if (denominator.isOne()) { return; }
-    if (numerator.isZero()) {
+    if (denominator.is_one()) { return; }
+    if (numerator.is_zero()) {
         denominator = Integer(1);
         return;
     }
-    UNIMPLEMENTED;
+    TODO;
 }
 
 uint64_t Rational::hash(Rational const & rational) {
@@ -54,6 +56,98 @@ std::strong_ordering operator<=>(Rational const & lhs, Rational const & rhs) {
         return lhs.numerator <=> rhs.numerator;
     }
     return (lhs.numerator * rhs.denominator) <=> (rhs.numerator * lhs.denominator);
+}
+
+Rational operator+(Rational const & lhs, Rational const & rhs) {
+    Rational res = lhs;
+    res += rhs;
+    return res;
+}
+
+Rational operator-(Rational const & lhs, Rational const & rhs) {
+    Rational res = lhs;
+    res -= rhs;
+    return res;
+}
+
+Rational operator*(Rational const & lhs, Rational const & rhs) {
+    Rational res = lhs;
+    res *= rhs;
+    return res;
+}
+
+Rational operator/(Rational const & lhs, Rational const & rhs) {
+    Rational res = lhs;
+    res /= rhs;
+    return res;
+}
+
+Rational & Rational::operator+=(Rational const & rhs) {
+    auto & lhs = *this;
+    lhs.numerator = (lhs.numerator * rhs.denominator) + (lhs.denominator * rhs.numerator);
+    lhs.denominator *= rhs.denominator;
+    normalize();
+    return *this;
+}
+
+Rational & Rational::operator-=(Rational const & rhs) {
+    auto & lhs = *this;
+    lhs.numerator = (lhs.numerator * rhs.denominator) - (lhs.denominator * rhs.numerator);
+    lhs.denominator *= rhs.denominator;
+    normalize();
+    return *this;
+}
+
+Rational & Rational::operator*=(Rational const & rhs) {
+    auto & lhs = *this;
+    lhs.numerator *= rhs.numerator;
+    lhs.denominator *= rhs.denominator;
+    normalize();
+    return *this;
+}
+
+Rational & Rational::operator/=(Rational const & rhs) {
+    auto & lhs = *this;
+    lhs.numerator *= rhs.denominator;
+    lhs.denominator *= rhs.numerator;
+    normalize();
+    return *this;
+}
+
+void Rational::negate() {
+    numerator.negate();
+}
+
+Rational Rational::inverse() const {
+    assert(denominator.sign() > 0);
+    auto const num_sign = numerator.sign();
+    assert(num_sign != 0);
+    if (num_sign > 0) {
+        return Rational{denominator, numerator};
+    }
+    assert(num_sign < 0);
+    return Rational{-denominator, -numerator};
+}
+
+int Rational::sign() const {
+    assert(denominator.sign() > 0);
+    return numerator.sign();
+}
+
+bool is_zero(Rational const & r) {
+    return r.num().is_zero();
+}
+
+bool is_one(Rational const & r) {
+    return r.num().is_one() and r.den().is_one();
+}
+
+bool is_positive(Rational const & r) {
+    return r.sign() > 0;
+}
+
+bool is_negative(Rational const & r) {
+    return r.sign() < 0;
 }
 
 }

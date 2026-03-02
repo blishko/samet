@@ -1,9 +1,9 @@
 #include "LargeIntegers.hpp"
 
+#include <utils/Todo.hpp>
+
 #include <cassert>
 #include <stack>
-
-#define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
 
 namespace samet {
 
@@ -53,6 +53,7 @@ LargeInteger * LargeInteger::copy() const {
 
 
 void LargeInteger::release(LargeInteger * value) {
+    assert(value);
     pool.release(value);
 }
 
@@ -68,6 +69,12 @@ int LargeInteger::compare_abs(LargeInteger const & rhs) const {
         if (a[i] > b[i]) return 1;
     }
     return 0;
+}
+
+int LargeInteger::sign() const {
+    if (limbs.empty()) { return 0; }
+    if (negative) { return -1; }
+    return 1;
 }
 
 void LargeInteger::set(int64_t const value) {
@@ -146,11 +153,31 @@ LargeInteger & LargeInteger::operator+=(int64_t const rhs) {
 }
 
 LargeInteger & LargeInteger::operator+=(LargeInteger const & rhs) {
-    UNIMPLEMENTED;
+    TODO;
+}
+
+LargeInteger & LargeInteger::operator*=(int64_t rhs) {
+    TODO;
+}
+
+LargeInteger & LargeInteger::operator*=(LargeInteger const & rhs) {
+    TODO;
 }
 
 bool LargeInteger::fits_small() const {
-    UNIMPLEMENTED;
+    TODO;
+}
+
+int64_t LargeInteger::to_small() const {
+    TODO;
+}
+
+bool LargeInteger::is_zero() const {
+    return limbs.empty() and not negative;
+}
+
+void LargeInteger::negate() {
+    if (not is_zero()) { negative = not negative; }
 }
 
 uint64_t LargeInteger::hash() const {

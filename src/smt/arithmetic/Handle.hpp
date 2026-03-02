@@ -1,0 +1,19 @@
+#ifndef SAMET_HANDLE_HPP
+#define SAMET_HANDLE_HPP
+
+#include <compare>
+#include <cstdint>
+
+namespace samet::smt::arithmetic {
+class Handle {
+public:
+    using id_t = std::uint_fast32_t;
+    explicit constexpr Handle(id_t const id) noexcept : _id(id) {}
+    auto operator<=>(const Handle &) const = default;
+    [[nodiscard]] id_t id() const noexcept { return _id; }
+private:
+    id_t _id{};
+};
+} // namespace
+
+#endif // SAMET_HANDLE_HPP

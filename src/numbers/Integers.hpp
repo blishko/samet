@@ -19,8 +19,12 @@ public:
     Integer & operator+=(Integer const &);
     Integer & operator-=(Integer const &);
     Integer & operator*=(Integer const &);
+    Integer operator-() const;
     Integer operator+(Integer const &) const;
+    Integer operator-(Integer const &) const;
     Integer operator*(Integer const &) const;
+
+    void negate();
 
     // Comparison
     friend std::strong_ordering operator<=>(Integer const & lhs, Integer const & rhs);
@@ -29,8 +33,10 @@ public:
     }
 
     // helpers
-    [[nodiscard]] bool isZero() const;
-    [[nodiscard]] bool isOne() const;
+    [[nodiscard]] bool is_zero() const;
+    [[nodiscard]] bool is_one() const;
+
+    [[nodiscard]] int sign() const;
 
     uint64_t hash() const;
 
@@ -41,6 +47,10 @@ private:
     struct Small {
         int64_t value;
     };
+
+    [[nodiscard]] Small const * try_as_small() const;
+    [[nodiscard]] Small * try_as_small();
+
 
     std::variant<Small, LargeIntegerRef> rep;
 };

@@ -9,11 +9,16 @@ namespace samet {
 class LargeInteger {
 public:
     [[nodiscard]] bool fits_small() const;
+    [[nodiscard]] int64_t to_small() const;
     [[nodiscard]] int compare_abs(LargeInteger const & other) const;
+    [[nodiscard]] int sign() const;
     LargeInteger & operator+=(LargeInteger const & rhs);
     LargeInteger & operator+=(int64_t rhs);
+    LargeInteger & operator*=(LargeInteger const & rhs);
+    LargeInteger & operator*=(int64_t rhs);
 
     [[nodiscard]] bool is_negative() const { return negative; }
+    [[nodiscard]] bool is_zero() const;
 
     void set(int64_t value);
 
@@ -29,7 +34,8 @@ public:
 
     [[nodiscard]] LargeInteger * copy() const;
 
-    uint64_t hash() const;
+    [[nodiscard]] uint64_t hash() const;
+    void negate();
 
 private:
     bool negative = false;

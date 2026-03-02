@@ -9,6 +9,9 @@ target_sources(libsamet
         sat/internal/Assignment.cpp
         sat/internal/ConflictAnalysis.cpp
         sat/internal/Context.cpp
+        smt/arithmetic/Delta.cpp
+        smt/arithmetic/Simplex.cpp
+        smt/arithmetic/Tableau.cpp
         terms/TermHashTable.cpp
         terms/TermManager.cpp
         terms/TermTable.cpp

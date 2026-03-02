@@ -1,0 +1,465 @@
+#include "Simplex.hpp"
+
+#include "Delta.hpp"
+#include "Tableau.hpp"
+
+#include <utils/Todo.hpp>
+
+#include <algorithm>
+#include <optional>
+#include <set>
+#include <variant>
+
+namespace samet::smt::arithmetic {
+
+inline auto as_id(Handle const h) { return h.id(); }
+
+enum class BoundType : char {LOWER, UPPER};
+enum class BoundStrictness : char {NONSTRICT, STRICT};
+
+struct Bound {
+    BoundType const type;
+    BoundStrictness const strictness;
+    Rational const value;
+    [[nodiscard]] bool is_stronger_than(Bound const & other) const;
+    [[nodiscard]] bool is_strict() const { return strictness == BoundStrictness::STRICT; }
+    [[nodiscard]] bool is_lower() const { return type == BoundType::LOWER; }
+};
+
+struct OwnedBound {
+    Handle handle;
+    Bound b;
+};
+
+bool Bound::is_stronger_than(Bound const & other) const {
+    TODO;
+}
+
+Delta as_delta(Bound const & bound) {
+    if (bound.is_strict()) {
+        return {bound.value, Rational(bound.is_lower() ? 1 : -1)};
+    }
+    return Delta{bound.value};
+}
+
+bool is_bound_satisfied(Bound const & bound, Delta const & value) {
+    if (bound.type == BoundType::LOWER) {
+        return as_delta(bound) <= value;
+    }
+    return as_delta(bound) >= value;
+}
+
+
+
+bool in_conflict(Bound const & lower, Bound const & upper) {
+    assert(lower.type == BoundType::LOWER);
+    assert(upper.type == BoundType::UPPER);
+    auto cmp = (lower.value <=> upper.value);
+    return cmp > 0 or (cmp == 0 and (lower.is_strict() or upper.is_strict()));
+}
+
+struct Conflict {
+    std::vector<OwnedBound> participants;
+};
+
+struct OK {
+    enum class Reason : char {IGNORED_BECAUSE_STRONGER_EXISTS, INSERTED} const reason;
+};
+
+class BoundsTracking {
+public:
+    using InsertionResult = std::variant<Conflict, OK>;
+    void notify_new_var();
+    InsertionResult try_add_bound(Handle h, Bound b);
+    template<typename TFun> void for_each_unprocessed_bound(TFun && fun) const;
+    void mark_all_bounds_processed() { next_unprocessed_bound = bound_trace.size(); }
+    [[nodiscard]] Bound const * get_lower_bound(Handle var) const;
+    [[nodiscard]] Bound const * get_upper_bound(Handle var) const;
+    [[nodiscard]] bool has_any_bound(Handle var) const;
+private:
+    using BoundIndex = std::size_t;
+    using BoundStack = std::vector<BoundIndex>;
+    std::vector<OwnedBound> bound_trace;
+    std::vector<std::pair<BoundStack, BoundStack>> bounds_per_var;
+    std::size_t next_unprocessed_bound{0};
+};
+
+void BoundsTracking::notify_new_var() {
+    bounds_per_var.emplace_back();
+}
+
+BoundsTracking::InsertionResult BoundsTracking::try_add_bound(Handle h, Bound b) {
+    auto const boundIndex = bound_trace.size();
+    bool const is_lower = b.type == BoundType::LOWER;
+    assert(as_id(h) < bounds_per_var.size());
+    auto & boundStack = is_lower ? bounds_per_var[as_id(h)].first : bounds_per_var[as_id(h)].second;
+    if (not boundStack.empty()) {
+        assert(boundStack.back() < bound_trace.size());
+        auto const & other = bound_trace[boundStack.back()].b;
+        if (other.is_stronger_than(b)) { return OK{OK::Reason::IGNORED_BECAUSE_STRONGER_EXISTS}; }
+    }
+    auto const & otherBoundStack = is_lower ? bounds_per_var[as_id(h)].second : bounds_per_var[as_id(h)].first;
+    if (not otherBoundStack.empty()) {
+        assert(otherBoundStack.back() < bound_trace.size());
+        auto const & other = bound_trace[otherBoundStack.back()].b;
+        auto const & lower = is_lower ? b : other;
+        auto const & upper = is_lower ? other : b;
+        if (in_conflict(lower, upper)) { return Conflict{{OwnedBound{h, b}, OwnedBound{h,other}}}; }
+    }
+    bound_trace.push_back({h, std::move(b)});
+    boundStack.push_back(boundIndex);
+    return OK{OK::Reason::INSERTED};
+}
+
+template<typename TFun> void BoundsTracking::for_each_unprocessed_bound(TFun && fun) const {
+    assert(next_unprocessed_bound <= bound_trace.size());
+    auto i = next_unprocessed_bound;
+    while (i < bound_trace.size()) {
+        fun(bound_trace[i++]);
+    }
+}
+
+Bound const * BoundsTracking::get_lower_bound(Handle const var) const {
+    auto const & bounds = this->bounds_per_var[as_id(var)];
+    auto const & lower_bounds = bounds.first;
+    return lower_bounds.empty() ? nullptr : &bound_trace[lower_bounds.back()].b;
+}
+
+Bound const * BoundsTracking::get_upper_bound(Handle const var) const {
+    auto const & bounds = this->bounds_per_var[as_id(var)];
+    auto const & upper_bounds = bounds.second;
+    return upper_bounds.empty() ? nullptr : &bound_trace[upper_bounds.back()].b;
+}
+
+bool BoundsTracking::has_any_bound(Handle const var) const {
+    return not (bounds_per_var[as_id(var)].first.empty() and bounds_per_var[as_id(var)].second.empty());
+}
+
+class Assignment {
+public:
+    void notify_new_var();
+    [[nodiscard]] Delta const & get_value(Handle var) const;
+    void set_value(Handle var, Delta val);
+    void activate_var_with_value(Handle var, Delta val);
+private:
+    [[nodiscard]] bool is_known(Handle var) const;
+    std::vector<Delta> values;
+};
+
+void Assignment::notify_new_var() {
+    values.emplace_back();
+}
+
+bool Assignment::is_known(Handle const var) const {
+    return as_id(var) < values.size();
+}
+
+Delta const & Assignment::get_value(Handle const var) const {
+    assert(is_known(var));
+    return values[as_id(var)];
+}
+
+void Assignment::set_value(Handle var, Delta val) {
+    assert(is_known(var));
+    values[as_id(var)] = std::move(val);
+}
+
+void Assignment::activate_var_with_value(Handle const var, Delta val) {
+    // TODO: Should we store information which variables are active and which no?
+    set_value(var, std::move(val));
+}
+
+struct Simplex::Impl {
+    Handle declare_var();
+    Handle declare_polynomial(Polynomial<Handle>);
+
+    /// Returns false on conflict; TODO: Strong type?
+    bool add_bound(Handle, Bound);
+
+    void make_checkpoint();
+
+    void backtrack_to_last_checkpoint();
+
+    Result check_satisfiability();
+
+    Conflict get_conflict();
+
+private:
+    [[nodiscard]] Delta const & get_value(Handle var) const;
+    void recompute_value(Handle var);
+    void move_var_to_bound(Handle var, Bound const & bound);
+    [[nodiscard]] bool is_out_of_bounds(Handle var) const;
+    [[nodiscard]] bool is_over_upper_bound(Handle var) const;
+    [[nodiscard]] bool is_below_lower_bound(Handle var) const;
+    [[nodiscard]] bool has_space_towards_lower_bound(Handle var) const;
+    [[nodiscard]] bool has_space_towards_upper_bound(Handle var) const;
+    void mark_as_broken(Handle var);
+    void mark_as_fixed(Handle var);
+    void fix_value_using(Handle broken_var, Handle fixer);
+    Result try_fix_broken_vars();
+    void compute_conflict_from_row(Handle var);
+    void pivot(Handle row, Handle col);
+    void change_value_by(Handle var, Delta val);
+
+    using Bounds = std::vector<Bound>;
+    class BrokenVars {
+    public:
+        void insert(Handle const var) {
+            vars.insert(var);
+        }
+
+        void erase(Handle const var) {
+            vars.erase(var);
+        }
+
+        [[nodiscard]] auto begin() const { return vars.cbegin(); }
+        [[nodiscard]] auto end() const { return vars.cend(); }
+    private:
+        std::set<Handle> vars;
+    };
+    BoundsTracking bounds_tracking;
+    Tableau tableau;
+    Assignment assignment;
+    BrokenVars broken_vars;
+    std::optional<Conflict> maybeConflict;
+};
+
+
+Handle Simplex::Impl::declare_var() {
+    bounds_tracking.notify_new_var();
+    assignment.notify_new_var();
+    return tableau.declare_var();
+}
+
+Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
+    bounds_tracking.notify_new_var();
+    assignment.notify_new_var();
+    return tableau.declare_polynomial(std::make_unique<Polynomial<Handle>>(std::move(poly)));
+}
+
+bool Simplex::Impl::add_bound(Handle const h, Bound b) {
+    auto res = bounds_tracking.try_add_bound(h, std::move(b));
+    if (auto * conflict = std::get_if<Conflict>(&res)) {
+        maybeConflict = std::move(*conflict);
+        return false;
+    }
+    return true;
+}
+
+Delta const & Simplex::Impl::get_value(Handle const var) const {
+    return assignment.get_value(var);
+}
+
+void Simplex::Impl::recompute_value(Handle const var) {
+    auto const & poly = tableau.get_row_polynomial(var);
+    Delta val;
+    for (auto const & [coeff, col_var] : poly) {
+        val += coeff * get_value(col_var);
+    }
+    assignment.activate_var_with_value(var, std::move(val));
+}
+
+void Simplex::Impl::move_var_to_bound(Handle const var, Bound const & bound) {
+    change_value_by(var, as_delta(bound) - get_value(var));
+}
+
+Conflict Simplex::Impl::get_conflict() {
+    TODO;
+}
+
+void Simplex::Impl::make_checkpoint() { TODO; }
+
+void Simplex::Impl::backtrack_to_last_checkpoint() { TODO; }
+
+void Simplex::Impl::mark_as_broken(Handle const var) {
+    broken_vars.insert(var);
+}
+
+void Simplex::Impl::mark_as_fixed(Handle const var) {
+    broken_vars.erase(var);
+}
+
+bool Simplex::Impl::is_out_of_bounds(Handle const var) const {
+    return is_below_lower_bound(var) or is_over_upper_bound(var);
+}
+
+bool Simplex::Impl::is_below_lower_bound(Handle const var) const {
+    auto const * maybe_lower_bound = bounds_tracking.get_lower_bound(var);
+    bool const lower_satisfied = maybe_lower_bound == nullptr or is_bound_satisfied(*maybe_lower_bound, get_value(var));
+    return not lower_satisfied;
+}
+
+bool Simplex::Impl::is_over_upper_bound(Handle const var) const {
+    auto const * maybe_upper_bound = bounds_tracking.get_upper_bound(var);
+    bool const upper_satisfied = maybe_upper_bound == nullptr or is_bound_satisfied(*maybe_upper_bound, get_value(var));
+    return not upper_satisfied;
+}
+
+bool Simplex::Impl::has_space_towards_lower_bound(Handle const var) const {
+    auto const * maybe_lower_bound = bounds_tracking.get_lower_bound(var);
+    return maybe_lower_bound == nullptr or as_delta(*maybe_lower_bound) < get_value(var);
+}
+
+bool Simplex::Impl::has_space_towards_upper_bound(Handle const var) const {
+    auto const * maybe_upper_bound = bounds_tracking.get_upper_bound(var);
+    return maybe_upper_bound == nullptr or as_delta(*maybe_upper_bound) > get_value(var);
+}
+
+Simplex::Result Simplex::Impl::check_satisfiability() {
+    if (maybeConflict.has_value()) { return Result::UNSATISFIABLE; }
+    bounds_tracking.for_each_unprocessed_bound([this](OwnedBound const & var_bound) {
+        Handle var = var_bound.handle;
+        Bound const & bound = var_bound.b;
+        if (tableau.is_nonbasic(var)) {
+            if (not is_bound_satisfied(bound, get_value(var))) {
+                move_var_to_bound(var, bound);
+            }
+            return;
+        }
+        if (tableau.is_quasibasic(var)) {
+            tableau.activate_row(var);
+            recompute_value(var);
+        }
+        assert(tableau.is_basic(var));
+        if (is_out_of_bounds(var)) {
+            mark_as_broken(var);
+        }
+    });
+    bounds_tracking.mark_all_bounds_processed();
+    return try_fix_broken_vars();
+}
+
+Simplex::Result Simplex::Impl::try_fix_broken_vars() {
+    auto pick_row_to_fix = [this]() -> std::optional<Handle> {
+        auto picked_size = std::numeric_limits<std::size_t>::max();
+        auto picked_it = broken_vars.end();
+        for (auto it = broken_vars.begin(); it != broken_vars.end(); ++it) { // Select the var with smallest row
+            auto const size = tableau.get_row_polynomial(*it).size();
+            if (size < picked_size) {
+                picked_size = size;
+                picked_it = it;
+            }
+        }
+        return picked_it == broken_vars.end() ? std::nullopt : std::optional<Handle>(*picked_it);
+    };
+    auto pick_col_to_fix = [this](Handle row_var) -> std::optional<Handle> {
+        bool const row_needs_lowering = is_over_upper_bound(row_var);
+        auto picked_col_size = std::numeric_limits<std::size_t>::max();
+        Handle const * picked_var = nullptr;
+        for (auto const & [coeff, col_var] : tableau.get_row_polynomial(row_var)) {
+            bool const coeff_positive = is_positive(coeff);
+            bool const col_needs_lowering = (row_needs_lowering == coeff_positive);
+            bool const is_eligible = (col_needs_lowering and has_space_towards_lower_bound(col_var)) or (not col_needs_lowering and has_space_towards_upper_bound(col_var));
+            if (is_eligible and tableau.get_column(col_var).size() < picked_col_size) {
+                picked_col_size = tableau.get_column(col_var).size();
+                picked_var = &col_var;
+            }
+        }
+        return picked_var == nullptr ? std::nullopt : std::optional<Handle>(*picked_var);
+    };
+    while (true) {
+        std::optional<Handle> row_to_fix = pick_row_to_fix();
+        if (not row_to_fix) {
+            // TODO: Save consistent assignment now or only when explicit checkpoint is requested?
+            return Result::SATISFIABLE;
+        }
+        assert(is_out_of_bounds(*row_to_fix));
+        std::optional<Handle> fixer = pick_col_to_fix(*row_to_fix);
+        if (not fixer) {
+            compute_conflict_from_row(*row_to_fix);
+            return Result::UNSATISFIABLE;
+        }
+        pivot(*row_to_fix, *fixer);
+    }
+}
+
+void Simplex::Impl::compute_conflict_from_row(Handle const var) {
+    assert(tableau.is_basic(var));
+    assert(is_out_of_bounds(var));
+    assert(not maybeConflict);
+    Conflict conflict;
+    bool const row_below_lower_bound = is_below_lower_bound(var);
+    for (auto const & [coeff, col_var] : tableau.get_row_polynomial(var)) {
+        bool const coeff_positive = is_positive(coeff);
+        bool const take_upper_bound = (row_below_lower_bound == coeff_positive);
+        auto const maybe_bound = take_upper_bound ? bounds_tracking.get_upper_bound(col_var) : bounds_tracking.get_lower_bound(col_var);
+        assert(maybe_bound);
+        conflict.participants.push_back(OwnedBound{col_var, *maybe_bound});
+    }
+    auto const maybe_row_bound = row_below_lower_bound ? bounds_tracking.get_lower_bound(var) : bounds_tracking.get_upper_bound(var);
+    assert(maybe_row_bound);
+    conflict.participants.push_back(OwnedBound{var, *maybe_row_bound});
+    maybeConflict = std::move(conflict);
+}
+
+void Simplex::Impl::pivot(Handle const row, Handle const col) {
+    fix_value_using(row, col);
+    mark_as_fixed(row);
+    tableau.pivot(Tableau::BasicVar{row}, Tableau::NonbasicVar{col});
+    if (not bounds_tracking.has_any_bound(col)) {
+        tableau.deactivate_row(col);
+    } else {
+        if (is_out_of_bounds(col)) { mark_as_broken(col); }
+    }
+}
+
+void Simplex::Impl::fix_value_using(Handle broken_var, Handle fixer) {
+    assert(is_out_of_bounds(broken_var));
+    // compute new value for broken var that requires minimal change
+    auto new_val = as_delta(is_below_lower_bound(broken_var) ? *bounds_tracking.get_lower_bound(broken_var) : *bounds_tracking.get_upper_bound(broken_var));
+    auto const & coeff = tableau.get_coeff(Tableau::BasicVar{broken_var}, Tableau::NonbasicVar{fixer});
+    // compute how much we need to change fixer to get broken var to the new value
+    auto fixer_diff = (new_val - get_value(broken_var)) / coeff;
+    change_value_by(fixer, std::move(fixer_diff));
+}
+
+void Simplex::Impl::change_value_by(Handle var, Delta val) {
+    assert(tableau.is_nonbasic(var));
+    assignment.set_value(var, assignment.get_value(var) + val);
+    // update all (active) rows where var is present
+    for (auto row : tableau.get_column(var)) {
+        Handle const row_var = row.value();
+        assert(tableau.is_basic(row_var));
+        assignment.set_value(row_var, assignment.get_value(row_var) + (tableau.get_coeff(row, Tableau::NonbasicVar{var}) * val));
+        if (is_out_of_bounds(row_var)) {
+            mark_as_broken(row_var);
+        } else {
+            mark_as_fixed(row_var);
+        }
+    }
+}
+
+// Forwarding methods
+Simplex::Simplex() : impl(std::make_unique<Impl>()) {}
+Simplex::~Simplex() = default;
+
+Simplex::Simplex(Simplex &&) noexcept = default;
+Simplex & Simplex::operator=(Simplex &&) noexcept = default;
+
+Handle Simplex::declare_var() { return impl->declare_var(); }
+
+Handle Simplex::declare_polynomial(Polynomial<Handle> poly) { return impl->declare_polynomial(std::move(poly)); }
+
+void Simplex::add_nonstrict_lower_bound(Handle h, Rational v) {
+    impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::NONSTRICT, std::move(v)});
+}
+
+void Simplex::add_nonstrict_upper_bound(Handle h, Rational v) {
+    impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::NONSTRICT, std::move(v)});
+}
+
+void Simplex::add_strict_lower_bound(Handle h, Rational v) {
+    impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::STRICT, std::move(v)});
+}
+
+void Simplex::add_strict_upper_bound(Handle h, Rational v) {
+    impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::STRICT, std::move(v)});
+}
+
+void Simplex::make_checkpoint() { return impl->make_checkpoint(); }
+
+void Simplex::back_track_to_last_checkpoint() { return impl->make_checkpoint(); }
+
+Simplex::Result Simplex::check_satisfiability() { return impl->check_satisfiability(); }
+
+} //namespace

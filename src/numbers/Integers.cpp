@@ -1,8 +1,9 @@
 #include "Integers.hpp"
 
+#include <utils/Todo.hpp>
+
 #include <cassert>
 
-#define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
 
 namespace samet {
 std::strong_ordering operator<=>(Integer const & lhs, Integer const & rhs) {
@@ -53,6 +54,11 @@ bool will_overflow_add(int64_t const a, int64_t const b) {
     if (b < 0 and a < std::numeric_limits<int64_t>::min() - b) return true;
     return false;
 }
+
+bool will_overflow_mul(int64_t const a, int64_t const b) {
+    int64_t res;
+    return __builtin_mul_overflow(a, b, &res);
+}
 } // namespace
 
 Integer & Integer::operator+=(Integer const & other) {
@@ -70,13 +76,13 @@ Integer & Integer::operator+=(Integer const & other) {
         return lhs;
     }
     lhs.force_large();
-    LargeIntegerRef & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
+    auto & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
     if (std::holds_alternative<Small>(rhs.rep)) {
         lhs_large += std::get<Small>(rhs.rep).value;
     } else {
         lhs_large += std::get<LargeIntegerRef>(rhs.rep);
     }
-    if (lhs_large.fits_small()) { UNIMPLEMENTED; }
+    if (lhs_large.fits_small()) { TODO; }
     return lhs;
 }
 
@@ -86,8 +92,51 @@ Integer Integer::operator+(Integer const & rhs) const {
     return res;
 }
 
-Integer & Integer::operator*=(Integer const & other) {
-    UNIMPLEMENTED;
+Integer Integer::operator-(Integer const & rhs) const {
+    Integer res = *this;
+    res -= rhs;
+    return res;
+}
+
+Integer Integer::operator-() const {
+    Integer res = *this;
+    res.negate();
+    return res;
+}
+
+Integer & Integer::operator-=(Integer const & rhs) {
+    Integer neg = -rhs;
+    *this += neg;
+    return *this;
+}
+
+Integer & Integer::operator*=(Integer const & rhs) {
+    auto & lhs = *this;
+    if (std::holds_alternative<Small>(lhs.rep) and std::holds_alternative<Small>(rhs.rep)) {
+        int64_t a = std::get<Small>(lhs.rep).value;
+        int64_t b = std::get<Small>(rhs.rep).value;
+        if (will_overflow_mul(a, b)) {
+            lhs.force_large();
+            std::get<LargeIntegerRef>(lhs.rep) *= b;
+        } else {
+            std::get<Small>(lhs.rep).value = a * b;
+        }
+        return lhs;
+    }
+    lhs.force_large();
+    auto & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
+
+    if (std::holds_alternative<Small>(rhs.rep)) {
+        lhs_large *= std::get<Small>(rhs.rep).value;
+    } else {
+        lhs_large *= std::get<LargeIntegerRef>(rhs.rep);
+    }
+
+    if (lhs_large.fits_small()) {
+        int64_t const v = lhs_large.to_small();
+        lhs.rep = Small{v};
+    }
+    return lhs;
 }
 
 Integer Integer::operator*(Integer const & rhs) const {
@@ -102,12 +151,43 @@ void Integer::force_large() {
     rep = LargeIntegerRef::make(small.value);
 }
 
-bool Integer::isZero() const {
+Integer::Small const * Integer::try_as_small() const {
+    return std::get_if<Small>(&rep);
+}
+
+Integer::Small * Integer::try_as_small() {
+    return std::get_if<Small>(&rep);
+}
+
+bool Integer::is_zero() const {
     return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == 0;
 }
 
-bool Integer::isOne() const {
+bool Integer::is_one() const {
     return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == 1;
+}
+
+int Integer::sign() const {
+    if (is_zero()) { return 0; }
+    if (auto * small = try_as_small()) {
+        if (small->value > 0) { return 1; }
+        assert(small->value < 0);
+        return -1;
+    }
+    assert(std::holds_alternative<LargeIntegerRef>(rep));
+    return std::get<LargeIntegerRef>(rep).sign();
+}
+
+void Integer::negate() {
+    if (Small * small = try_as_small()) {
+        if (small->value != std::numeric_limits<decltype(small->value)>::min()) {
+            small->value = -small->value;
+            return;
+        }
+    }
+    force_large();
+    auto & large = std::get<LargeIntegerRef>(rep);
+    large.negate();
 }
 
 uint64_t Integer::hash() const {

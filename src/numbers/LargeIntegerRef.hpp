@@ -12,27 +12,33 @@ public:
     static LargeIntegerRef make(int64_t);
     ~LargeIntegerRef();
 
-    bool is_negative() const;
-    bool fits_small() const;
-    int compare_abs(LargeIntegerRef const & other) const;
-    uint64_t hash() const;
-
+    [[nodiscard]] bool is_negative() const;
+    [[nodiscard]] bool fits_small() const;
+    [[nodiscard]] int64_t to_small() const;
+    [[nodiscard]] int compare_abs(LargeIntegerRef const & other) const;
+    [[nodiscard]] int sign() const;
+    [[nodiscard]] uint64_t hash() const;
 
     LargeIntegerRef & operator+=(int64_t);
     LargeIntegerRef & operator+=(LargeIntegerRef const &);
+
+    LargeIntegerRef & operator*=(int64_t);
+    LargeIntegerRef & operator*=(LargeIntegerRef const &);
 
     LargeIntegerRef(LargeIntegerRef && other)  noexcept : value(other.value) {
         other.value = nullptr;
     }
 
-    LargeIntegerRef(LargeIntegerRef const &);;
+    LargeIntegerRef(LargeIntegerRef const &);
 
     LargeIntegerRef & operator=(LargeIntegerRef && other)  noexcept {
         std::swap(value, other.value);
         return *this;
     }
 
-    LargeIntegerRef & operator=(LargeIntegerRef const &) = delete;
+    LargeIntegerRef & operator=(LargeIntegerRef const &);
+
+    void negate();
 
 private:
     explicit LargeIntegerRef(LargeInteger *);

@@ -22,6 +22,19 @@ public:
         return this->numerator == other.numerator and this->denominator == other.denominator;
     }
 
+    [[nodiscard]] Integer const & num() const { return numerator; }
+    [[nodiscard]] Integer const & den() const { return denominator; }
+
+    [[nodiscard]] int sign() const;
+
+    Rational & operator+=(Rational const &);
+    Rational & operator-=(Rational const &);
+    Rational & operator*=(Rational const &);
+    Rational & operator/=(Rational const &);
+
+    void negate();
+    [[nodiscard]] Rational inverse() const;
+
     static uint64_t hash(Rational const & rational);
 private:
     void normalize();
@@ -29,5 +42,15 @@ private:
     Integer numerator;
     Integer denominator;
 };
+
+Rational operator+(Rational const & lhs, Rational const & rhs);
+Rational operator-(Rational const & lhs, Rational const & rhs);
+Rational operator*(Rational const & lhs, Rational const & rhs);
+Rational operator/(Rational const & lhs, Rational const & rhs);
+
+bool is_positive(Rational const &);
+bool is_negative(Rational const &);
+bool is_zero(Rational const &);
+bool is_one(Rational const &);
 } // samet
 #endif // SAMET_RATIONALS_HPP
