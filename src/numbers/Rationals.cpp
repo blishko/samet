@@ -48,5 +48,13 @@ uint64_t Rational::hash(Rational const & rational) {
     return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
 }
 
+std::strong_ordering operator<=>(Rational const & lhs, Rational const & rhs) {
+    auto const denominator_cmp = lhs.denominator <=> rhs.denominator;
+    if (denominator_cmp == 0) {
+        return lhs.numerator <=> rhs.numerator;
+    }
+    return (lhs.numerator * rhs.denominator) <=> (rhs.numerator * lhs.denominator);
+}
+
 }
 

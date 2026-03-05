@@ -86,6 +86,15 @@ Integer Integer::operator+(Integer const & rhs) const {
     return res;
 }
 
+Integer & Integer::operator*=(Integer const & other) {
+    UNIMPLEMENTED;
+}
+
+Integer Integer::operator*(Integer const & rhs) const {
+    Integer res = *this;
+    res *= rhs;
+    return res;
+}
 
 void Integer::force_large() {
     if (std::holds_alternative<LargeIntegerRef>(rep)) { return; }
