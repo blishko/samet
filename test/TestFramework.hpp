@@ -56,7 +56,7 @@ inline std::vector<TestCase>& getTestRegistry() {
     return registry;
 }
 
-#define REGISTER_TEST(name) \
+#define TEST(name) \
     void name(); \
     struct name##_Registrator { \
         name##_Registrator() { getTestRegistry().push_back({#name, name}); } \

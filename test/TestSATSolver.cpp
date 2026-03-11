@@ -60,27 +60,27 @@ Result solve_pigeon_hole(Pigeons p, Holes h) {
     return sat_solver.check(problem.generate());
 }
 
-REGISTER_TEST(Test_PigeonHole_TwoPigeons_OneHole) {
+TEST(SAT_PigeonHole_TwoPigeons_OneHole) {
     auto const res = solve_pigeon_hole(Pigeons{2}, Holes{1});
     ASSERT_EQ(res, Result::UNSAT);
 }
 
-REGISTER_TEST(Test_PigeonHole_TwoPigeons_TwoHoles) {
+TEST(SAT_PigeonHole_TwoPigeons_TwoHoles) {
     auto const res = solve_pigeon_hole(Pigeons{2}, Holes{2});
     ASSERT_EQ(res, Result::SAT);
 }
 
-REGISTER_TEST(Test_PigeonHole_ThreePigeons_TwoHoles) {
+TEST(SAT_PigeonHole_ThreePigeons_TwoHoles) {
     auto const res = solve_pigeon_hole(Pigeons{3}, Holes{2});
     ASSERT_EQ(res, Result::UNSAT);
 }
 
-REGISTER_TEST(Test_PigeonHole_ElevenPigeons_TenHoles) {
+TEST(SAT_PigeonHole_ElevenPigeons_TenHoles) {
     auto const res = solve_pigeon_hole(Pigeons{11}, Holes{10});
     ASSERT_EQ(res, Result::UNSAT);
 }
 
-REGISTER_TEST(Test_PigeonHole_ElevenPigeons_ElevenHoles) {
+TEST(Test_PigeonHole_ElevenPigeons_ElevenHoles) {
     auto const res = solve_pigeon_hole(Pigeons{11}, Holes{11});
     ASSERT_EQ(res, Result::SAT);
 }

@@ -5,12 +5,12 @@
 using namespace samet;
 using namespace samet::terms;
 
-REGISTER_TEST(Test_Terms_SanityCheck) {
+TEST(Terms_SanityCheck) {
     EXPECT_TRUE(true);
     EXPECT_FALSE(false);
 }
 
-REGISTER_TEST(Test_Terms_ReuseTerms) {
+TEST(Terms_ReuseTerms) {
     TermManager manager;
     auto bool_type = type_t::bool_type();
     term_t a = manager.mk_uninterpreted_constant(bool_type);
@@ -21,7 +21,7 @@ REGISTER_TEST(Test_Terms_ReuseTerms) {
     EXPECT_EQ(or1, or2);
 }
 
-REGISTER_TEST(Test_Terms_FunctionTypes) {
+TEST(Terms_FunctionTypes) {
     TermManager manager;
     type_t tau = manager.mk_new_type("T");
     type_t const sigma = manager.get_function_type(tau, {tau});

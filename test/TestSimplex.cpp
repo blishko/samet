@@ -5,7 +5,7 @@
 using namespace samet;
 using namespace samet::smt::arithmetic;
 
-REGISTER_TEST(Test_Simplex_Basic_Satisfiable) {
+TEST(SMT_Simplex_Basic_Satisfiable) {
     auto const one = Rational(1,1);
     auto const two = Rational(2,1);
     // 1 < x + 2y < 2 is satisfiable
@@ -19,7 +19,7 @@ REGISTER_TEST(Test_Simplex_Basic_Satisfiable) {
     ASSERT_EQ(res, Simplex::Result::SATISFIABLE);
 }
 
-REGISTER_TEST(Test_Simplex_Basic_Unsatisfiable) {
+TEST(SMT_Simplex_Basic_Unsatisfiable) {
     // x >= -1
     // y > 0
     // x + y <= -1

@@ -4,7 +4,7 @@
 
 using namespace samet;
 
-REGISTER_TEST(Test_Comparison_GT) {
+TEST(Integers_Comparison_GT) {
     ASSERT_FALSE(Integer{10} > Integer{20});
     ASSERT_FALSE(Integer{0} > Integer{20});
     ASSERT_TRUE(Integer{0} > Integer{-10});
@@ -12,7 +12,7 @@ REGISTER_TEST(Test_Comparison_GT) {
     ASSERT_FALSE(Integer{5} > Integer{5});
 }
 
-REGISTER_TEST(Test_Comparison_GEQ) {
+TEST(Integers_Comparison_GEQ) {
     ASSERT_FALSE(Integer{10} >= Integer{20});
     ASSERT_FALSE(Integer{0} >= Integer{20});
     ASSERT_TRUE(Integer{0} >= Integer{-10});
@@ -20,7 +20,7 @@ REGISTER_TEST(Test_Comparison_GEQ) {
     ASSERT_TRUE(Integer{5} >= Integer{5});
 }
 
-REGISTER_TEST(Test_Comparison_EQ) {
+TEST(Integers_Comparison_EQ) {
     ASSERT_FALSE(Integer{10} == Integer{20});
     ASSERT_FALSE(Integer{0} == Integer{20});
     ASSERT_FALSE(Integer{0} == Integer{-10});
@@ -29,7 +29,7 @@ REGISTER_TEST(Test_Comparison_EQ) {
     ASSERT_TRUE(Integer{-1} == Integer{-1});
 }
 
-REGISTER_TEST(Test_Addition) {
+TEST(Integers_Addition) {
     Integer zero{0};
     Integer one{1};
     Integer ten{10};
