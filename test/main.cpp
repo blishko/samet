@@ -1,13 +1,23 @@
 #include "TestFramework.hpp"
 
+#include <print>
+
 thread_local int softFailureCount = 0;
 
-int main() {
+int main(int const argc, char** argv) {
+    std::string filter;
+    if (argc > 1) {
+        filter = argv[1];
+    }
+
     int failed = 0;
+    int ran = 0;
     for (const auto & test : getTestRegistry()) {
+        if (not filter.empty() and test.name.find(filter) == std::string::npos) { continue; }
         std::cout << "[ RUN      ] " << test.name << std::endl;
         softFailureCount = 0;
         try {
+            ++ran;
             test.func();
             if (softFailureCount > 0) {
                 std::cout << colored(Color::Red, "[  FAILED  ] ") << test.name << " (with " << softFailureCount << " expectation failure(s))" << std::endl;
@@ -28,7 +38,9 @@ int main() {
         }
     }
 
-    std::cout << "\n=== Summary ===\n";
-    std::cout << "Tests run: " << getTestRegistry().size() << ", Failures: " << failed << std::endl;
+    std::println("");
+    std::println("=== Summary ===");
+    std::println("Ran {} tests (out of {}), Failures: {}", ran, getTestRegistry().size(), failed);
+    std::cout.flush();
     return failed;
 }
