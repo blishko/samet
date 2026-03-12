@@ -76,16 +76,45 @@ public:
     [[nodiscard]] Bound const * get_lower_bound(Handle var) const;
     [[nodiscard]] Bound const * get_upper_bound(Handle var) const;
     [[nodiscard]] bool has_any_bound(Handle var) const;
+    void make_checkpoint();
+    void backtrack_to_last_checkpoint();
 private:
     using BoundIndex = std::size_t;
     using BoundStack = std::vector<BoundIndex>;
+    struct Checkpoint {
+        std::size_t bound_trace_size;
+        std::size_t next_unprocessed_bound;
+    };
     std::vector<OwnedBound> bound_trace;
     std::vector<std::pair<BoundStack, BoundStack>> bounds_per_var;
     std::size_t next_unprocessed_bound{0};
+    std::vector<Checkpoint> checkpoints;
 };
 
 void BoundsTracking::notify_new_var() {
     bounds_per_var.emplace_back();
+}
+
+void BoundsTracking::make_checkpoint() {
+    checkpoints.push_back({.bound_trace_size = bound_trace.size(), .next_unprocessed_bound = next_unprocessed_bound});
+}
+
+void BoundsTracking::backtrack_to_last_checkpoint() {
+    assert(not checkpoints.empty()); // Or should we just go back to clean state?
+    if (checkpoints.empty()) { return; }
+    auto const checkpoint = checkpoints.back();
+    checkpoints.pop_back();
+    next_unprocessed_bound = checkpoint.next_unprocessed_bound;
+    auto const bound_trace_size = checkpoint.bound_trace_size;
+    while (bound_trace.size() > bound_trace_size) {
+        auto const & bound = bound_trace.back();
+        auto & var_bounds = bounds_per_var[as_id(bound.handle)];
+        auto & bound_stack = bound.b.is_lower() ? var_bounds.first : var_bounds.second;
+        assert(not bound_stack.empty());
+        bound_stack.pop_back();
+        // TODO: Callback to variables with no bounds?
+        bound_trace.pop_back();
+    }
 }
 
 BoundsTracking::InsertionResult BoundsTracking::try_add_bound(Handle h, Bound b) {
@@ -141,13 +170,17 @@ public:
     [[nodiscard]] Delta const & get_value(Handle var) const;
     void set_value(Handle var, Delta val);
     void activate_var_with_value(Handle var, Delta val);
+    void make_checkpoint();
+    void restore_checkpoint();
 private:
     [[nodiscard]] bool is_known(Handle var) const;
     std::vector<Delta> values;
+    std::vector<Delta> checkpoint_values;
 };
 
 void Assignment::notify_new_var() {
     values.emplace_back();
+    checkpoint_values.emplace_back();
 }
 
 bool Assignment::is_known(Handle const var) const {
@@ -159,7 +192,7 @@ Delta const & Assignment::get_value(Handle const var) const {
     return values[as_id(var)];
 }
 
-void Assignment::set_value(Handle var, Delta val) {
+void Assignment::set_value(Handle const var, Delta val) {
     assert(is_known(var));
     values[as_id(var)] = std::move(val);
 }
@@ -167,6 +200,15 @@ void Assignment::set_value(Handle var, Delta val) {
 void Assignment::activate_var_with_value(Handle const var, Delta val) {
     // TODO: Should we store information which variables are active and which no?
     set_value(var, std::move(val));
+    // TODO: Set also the last consistent value
+}
+
+void Assignment::make_checkpoint() {
+    checkpoint_values = values;
+}
+
+void Assignment::restore_checkpoint() {
+    values = checkpoint_values;
 }
 
 struct Simplex::Impl {
@@ -204,13 +246,13 @@ private:
     using Bounds = std::vector<Bound>;
     class BrokenVars {
     public:
-        void insert(Handle const var) {
-            vars.insert(var);
-        }
+        void insert(Handle const var) { vars.insert(var); }
 
-        void erase(Handle const var) {
-            vars.erase(var);
-        }
+        void erase(Handle const var) { vars.erase(var); }
+
+        void clear() { vars.clear(); }
+
+        [[nodiscard]] bool empty() const { return vars.empty(); }
 
         [[nodiscard]] auto begin() const { return vars.cbegin(); }
         [[nodiscard]] auto end() const { return vars.cend(); }
@@ -267,9 +309,21 @@ Conflict Simplex::Impl::get_conflict() {
     TODO;
 }
 
-void Simplex::Impl::make_checkpoint() { TODO; }
+void Simplex::Impl::make_checkpoint() {
+    // TODO: Always enforce these requirements
+    assert(not maybeConflict);
+    assert(broken_vars.empty());
+    assignment.make_checkpoint();
+    bounds_tracking.make_checkpoint();
+}
 
-void Simplex::Impl::backtrack_to_last_checkpoint() { TODO; }
+void Simplex::Impl::backtrack_to_last_checkpoint() {
+    maybeConflict = std::nullopt;
+    broken_vars.clear();
+    assignment.restore_checkpoint();
+    bounds_tracking.backtrack_to_last_checkpoint();
+    // TODO: Deactivate any rows with no bounds
+}
 
 void Simplex::Impl::mark_as_broken(Handle const var) {
     broken_vars.insert(var);
@@ -458,7 +512,7 @@ void Simplex::add_strict_upper_bound(Handle h, Rational v) {
 
 void Simplex::make_checkpoint() { return impl->make_checkpoint(); }
 
-void Simplex::back_track_to_last_checkpoint() { return impl->make_checkpoint(); }
+void Simplex::back_track_to_last_checkpoint() { return impl->backtrack_to_last_checkpoint(); }
 
 Simplex::Result Simplex::check_satisfiability() { return impl->check_satisfiability(); }
 
