@@ -12,6 +12,11 @@ target_sources(libsamet
         smt/arithmetic/Delta.cpp
         smt/arithmetic/Simplex.cpp
         smt/arithmetic/Tableau.cpp
+        smt/cdcl/CDCL.cpp
+        smt/cdcl/internal/BooleanModule.cpp
+        smt/cdcl/internal/Core.cpp
+        smt/cdcl/internal/Internalizer.cpp
+        smt/cdcl/internal/TheoryModule.cpp
         terms/TermHashTable.cpp
         terms/TermManager.cpp
         terms/TermTable.cpp

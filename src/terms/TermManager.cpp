@@ -569,6 +569,16 @@ type_t TermManager::get_function_type(type_t range, std::span<const type_t> doma
     return type_table->get_function_type(range, domain);
 }
 
+term_t TermManager::get_true_term() const {
+    TODO;
+}
 
+bool TermManager::has_bool_type(term_t t) const {
+    return get_type(t) == type_t::bool_type();
+}
+
+term_t TermManager::mk_not(term_t const t) {
+    return opposite_term(t);
+}
 
 } // namespace samet::terms

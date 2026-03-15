@@ -87,6 +87,7 @@ public:
     term_t mk_implies(term_t x, term_t y);
     term_t mk_iff(term_t t1, term_t t2);
     term_t mk_xor(term_t t1, term_t t2);
+    static term_t mk_not(term_t t);
 
 
     /*
@@ -156,10 +157,13 @@ public:
 
     [[nodiscard]] bool is_app(term_t) const;
 
+    [[nodiscard]] bool has_bool_type(term_t) const;
+
     [[nodiscard]] term_t var_of_product(term_t arithmetic_product) const;
 
     [[nodiscard]] Rational const& coeff_of_product(term_t arithmetic_product) const;
 
+    [[nodiscard]] term_t get_true_term() const;
     /*
      *  Types
      */

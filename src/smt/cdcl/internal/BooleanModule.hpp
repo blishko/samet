@@ -1,0 +1,27 @@
+#ifndef SAMET_BOOLEANMODULE_HPP
+#define SAMET_BOOLEANMODULE_HPP
+
+#include <sat/Types.hpp>
+#include <sat/Solver.hpp>
+#include <smt/Result.hpp>
+#include <terms/TermTypes.hpp>
+
+namespace samet::smt::cdcl::internal {
+class BooleanModule {
+public:
+    void assert_clause(sat::Clause const & clause);
+    sat::Literal new_bool_term(terms::term_t);
+    sat::Literal get_sat_literal(terms::term_t);
+
+    Result check_sat();
+private:
+    std::unordered_map<terms::term_t, sat::Variable> term_to_sat_var;
+    std::vector<sat::Clause> clauses;
+    sat::index_t next_free_var_index {1};
+    sat::ExternalSolver solver;
+
+};
+} // namespace
+
+
+#endif // SAMET_BOOLEANMODULE_HPP

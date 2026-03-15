@@ -1,0 +1,55 @@
+#ifndef SAMET_CORE_HPP
+#define SAMET_CORE_HPP
+
+#include "BooleanModule.hpp"
+#include "Internalizer.hpp"
+#include "TheoryModule.hpp"
+
+#include <sat/Types.hpp>
+#include <smt/Result.hpp>
+#include <terms/TermManager.hpp>
+#include <terms/TermVisitor.hpp>
+#include <utils/Todo.hpp>
+
+#include <memory>
+
+namespace samet::smt::cdcl::internal {
+
+using namespace samet::terms;
+
+class Core {
+public:
+    explicit Core(TermManager & tm)
+    : tm(tm),
+      internalizer_adapter(*this),
+      internalizer(std::make_unique<Internalizer>(tm, internalizer_adapter)),
+      boolean_module(std::make_unique<BooleanModule>()),
+      theory_module(std::make_unique<TheoryModule>())
+    {}
+
+    Result check_sat(std::vector<terms::term_t> const & formulae);
+private:
+    class InternalizerAdapter : public InternalizerDelegate {
+    public:
+        explicit InternalizerAdapter(Core & core) : core(core) {}
+        sat::Literal notify_new_theory_atom(terms::term_t) override;
+        sat::Literal notify_new_complex_bool_term(terms::term_t) override;
+        sat::Literal get_sat_literal(terms::term_t) override;
+        void notify_new_variable(terms::term_t) override;
+        void assert_clause(sat::Clause const &) override;
+        ~InternalizerAdapter() override = default;
+    private:
+        Core & core;
+
+    };
+
+    TermManager & tm;
+    InternalizerAdapter internalizer_adapter;
+
+    std::unique_ptr<Internalizer> internalizer;
+    std::unique_ptr<BooleanModule> boolean_module;
+    std::unique_ptr<TheoryModule> theory_module;
+};
+} // namespace
+
+#endif // SAMET_CORE_HPP
