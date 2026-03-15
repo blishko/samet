@@ -14,7 +14,7 @@ namespace samet::terms {
  *
  * The handle is represented with a 32-bit integer.
  * As an optimization, the least significant bit defines the polarity of the term.
- * Only boolean terms could possibly have thi bit set to 1 (which represents the negation of the
+ * Only boolean terms could possibly have this bit set to 1 (which represents the negation of the
  * underlying term). The advantage is that negative terms do not have to stored explicitly
  * in the term table.
  *
