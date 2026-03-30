@@ -3,15 +3,93 @@
 #include "TermTable.hpp"
 #include "TypeTable.hpp"
 
-#include <utils/Macros.hpp>
+#include <smt/arithmetic/Polynomial.hpp> // TODO: Remove this dependency or move the Polynomial implementation
+#include <utils/Todo.hpp>
 
 #include <algorithm>
 #include <numeric>
 
 
-#define UNIMPLEMENTED throw std::logic_error("Not implemented yet!")
-
 namespace samet::terms {
+
+namespace {
+using poly_t = smt::arithmetic::Polynomial<term_t>;
+struct Converter {
+    explicit Converter(TermTable & term_table) : term_table(term_table) {}
+    poly_t term_to_poly(term_t);
+    term_t poly_to_term(poly_t const &);
+private:
+    TermTable & term_table;
+};
+
+constexpr term_t undefTerm = term_t{INT32_MIN};
+
+poly_t Converter::term_to_poly(term_t const term)
+{
+    poly_t poly;
+    if (term_table.is_arithmetic_constant(term))
+    {
+        if (term != TermTable::zero_term)
+        {
+            poly.add_term(undefTerm, term_table.arithmetic_constant_value(term));
+        }
+        return poly;
+    }
+    if (term_table.is_uninterpreted_constant(term) || term_table.is_ite(term) || term_table.is_app(term))
+    {
+        poly.add_term(term, Rational(1));
+        return poly;
+    }
+    if (term_table.is_arithmetic_product(term))
+    {
+        poly.add_term(term_table.var_of_product(term), term_table.coeff_of_product(term));
+        return poly;
+    }
+    if (term_table.is_arithmetic_polynomial(term))
+    {
+        auto const& children = term_table.monomials_of(term);
+        for (term_t child : children)
+        {
+            poly.merge(term_to_poly(child), Rational(1));
+        }
+        return poly;
+    }
+    std::unreachable();
+}
+
+term_t Converter::poly_to_term(poly_t const & poly) {
+    auto const n = poly.size();
+    if (n == 0) { return TermTable::zero_term; }
+
+    auto monomial_to_term = [&](auto const& mono) {
+        assert(!is_zero(mono.coeff));
+        if (mono.var == undefTerm)
+        {
+            return term_table.arithmetic_constant(mono.coeff);
+        }
+        if (mono.coeff == Rational(1))
+        {
+            return mono.var;
+        }
+        return term_table.arithmetic_product(mono.coeff, mono.var);
+    };
+
+    if (n == 1)
+    {
+        auto const& mono = *poly.begin();
+        return monomial_to_term(mono);
+    }
+
+    std::vector<term_t> mono_terms;
+    mono_terms.reserve(n);
+    for (auto const& mono : poly)
+    {
+        mono_terms.push_back(monomial_to_term(mono));
+    }
+    return term_table.arithmetic_polynomial(mono_terms);
+}
+
+} // namespace
 
 TermManager::TermManager()
 {
@@ -248,7 +326,7 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
     {
         return mk_app(args);
     }
-    UNIMPLEMENTED;
+    TODO;
 }
 
 term_t TermManager::mk_app(std::string const& name, type_t ret_type, std::span<term_t> args)
@@ -278,7 +356,7 @@ term_t TermManager::mk_eq(std::span<term_t> args)
     {
         return mk_binary_eq(args[0], args[1]);
     }
-    UNIMPLEMENTED;
+    TODO;
 }
 
 term_t TermManager::mk_binary_eq(term_t t1, term_t t2)
@@ -295,7 +373,7 @@ term_t TermManager::mk_binary_eq(term_t t1, term_t t2)
     {
         return mk_iff(t1, t2);
     }
-    UNIMPLEMENTED;
+    TODO;
 }
 
 term_t TermManager::mk_or(std::span<term_t> args)
@@ -369,7 +447,7 @@ term_t TermManager::mk_xor(term_t t1, term_t t2)
 
 term_t TermManager::mk_integer_constant(std::string const& str)
 {
-    UNIMPLEMENTED;
+    TODO;
     // Rational rat(str.c_str());
     // assert(rat.isInteger());
     // return term_table->arithmetic_constant(rat);
@@ -377,7 +455,7 @@ term_t TermManager::mk_integer_constant(std::string const& str)
 
 term_t TermManager::mk_rational_constant(std::string const& str)
 {
-    UNIMPLEMENTED;
+    TODO;
     /*
     // TODO: This should be revisited and checked if it can be improved
     auto separator_position = str.find('.');
@@ -401,6 +479,11 @@ term_t TermManager::mk_rational_constant(std::string const& str)
     num = integral_value * den + num;
     return term_table->arithmetic_constant(num / den);
     */
+}
+
+term_t TermManager::mk_rational_constant(std::int64_t numerator, std::int64_t denumerator) {
+    auto value = Rational(numerator, denumerator);
+    return term_table->arithmetic_constant(value);
 }
 
 bool TermManager::is_var_like(term_t t) const
@@ -436,40 +519,51 @@ term_t TermManager::mk_arithmetic_gt(term_t t1, term_t t2)
     return mk_arithmetic_lt(t2, t1);
 }
 
-term_t TermManager::mk_arithmetic_geq(term_t t1, term_t t2)
+term_t TermManager::mk_arithmetic_geq(term_t const t1, term_t const t2)
 {
-    UNIMPLEMENTED;
     // Transform to a form (t >= 0)
-    // term_t diff = mk_arithmetic_minus(t1, t2);
-    // if (term_table->is_arithmetic_constant(diff))
-    // {
-    //     return term_table->arithmetic_constant_value(diff) >= Rational(0) ? TermTable::true_term : TermTable::false_term;
-    // }
-    // return term_table->arithmetic_geq_zero(diff);
+    term_t const diff = mk_arithmetic_minus(t1, t2);
+    if (term_table->is_arithmetic_constant(diff))
+    {
+        return term_table->arithmetic_constant_value(diff) >= Rational(0) ? TermTable::true_term : TermTable::false_term;
+    }
+    return term_table->arithmetic_geq_zero(diff);
 }
 
 term_t TermManager::mk_arithmetic_plus(std::span<term_t> args) {
-    UNIMPLEMENTED;
+    // TODO: normalize terms here?
+    return term_table->arithmetic_polynomial(args);
 }
 
-term_t TermManager::mk_arithmetic_minus(term_t, term_t) {
-    UNIMPLEMENTED;
+term_t TermManager::mk_arithmetic_plus(term_t const t1, term_t const t2) {
+    // TODO: normalize terms here?
+    std::array a{t1,t2};
+    return term_table->arithmetic_polynomial(a);
+}
+
+term_t TermManager::mk_arithmetic_minus(term_t const t1, term_t const t2) {
+    Converter converter(*term_table);
+    poly_t p1 = converter.term_to_poly(t1);
+    poly_t p2 = converter.term_to_poly(t2);
+    Rational neg_one = Rational{-1};
+    p1.merge(p2, neg_one);
+    return converter.poly_to_term(p1);
 }
 
 term_t TermManager::mk_arithmetic_times(std::span<term_t> args) {
-    UNIMPLEMENTED;
+    TODO;
 }
 
 term_t TermManager::mk_divides(term_t, term_t) {
-    UNIMPLEMENTED;
+    TODO;
 }
 
 term_t TermManager::mk_unary_minus(term_t) {
-    UNIMPLEMENTED;
+    TODO;
 }
 
 term_t TermManager::mk_arithmetic_eq(term_t, term_t) {
-    UNIMPLEMENTED;
+    TODO;
 }
 
 
@@ -489,7 +583,7 @@ term_t TermManager::mk_ite(term_t i, term_t t, term_t e)
     {
         return mk_arithmetic_ite(i, t, e);
     }
-    throw std::logic_error("UNREACHABLE!");
+    std::unreachable();
 }
 
 /*

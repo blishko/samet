@@ -174,10 +174,6 @@ public:
      */
     term_t constant_term(type_t tau, int32_t index);
 
-    /*
-     *
-     */
-
     /**
      * Creates new uninterpreted constant of the given type ("free variables" in formulae)
      * @param tau
