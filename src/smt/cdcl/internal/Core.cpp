@@ -35,7 +35,7 @@ void Core::InternalizerAdapter::notify_new_variable(term_t const t) {
     if (core.tm.has_bool_type(t)) {
         core.boolean_module->new_bool_term(t);
     } else {
-        TODO;
+        core.theory_module->new_variable(t);
     }
 }
 

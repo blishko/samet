@@ -24,7 +24,7 @@ public:
       internalizer_adapter(*this),
       internalizer(std::make_unique<Internalizer>(tm, internalizer_adapter)),
       boolean_module(std::make_unique<BooleanModule>()),
-      theory_module(std::make_unique<TheoryModule>())
+      theory_module(std::make_unique<TheoryModule>(tm))
     {}
 
     Result check_sat(std::vector<terms::term_t> const & formulae);
