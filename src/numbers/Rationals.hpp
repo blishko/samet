@@ -15,6 +15,7 @@ public:
 
     Rational(int64_t numerator, int64_t denominator);
     explicit Rational(int64_t const numerator) : Rational(numerator, 1) {}
+    Rational() : Rational(0) {}
 
     friend std::strong_ordering operator<=>(Rational const &, Rational const &);
 
