@@ -4,6 +4,8 @@
 #include <compare>
 #include <cstdint>
 
+#include <utils/Concepts.hpp>
+
 namespace samet::smt::arithmetic {
 class Handle {
 public:
@@ -15,5 +17,12 @@ private:
     id_t _id{};
 };
 } // namespace
+
+namespace samet {
+template<>
+struct Undef<smt::arithmetic::Handle> {
+    static constexpr auto value = smt::arithmetic::Handle{std::numeric_limits<std::uint_fast32_t>::max()};
+};
+}
 
 #endif // SAMET_HANDLE_HPP

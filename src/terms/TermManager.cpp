@@ -4,15 +4,24 @@
 #include "TypeTable.hpp"
 
 #include <smt/arithmetic/Polynomial.hpp> // TODO: Remove this dependency or move the Polynomial implementation
+#include <utils/Concepts.hpp>
 #include <utils/Todo.hpp>
 
 #include <algorithm>
 #include <numeric>
 
+namespace samet {
+template<>
+struct Undef<terms::term_t> {
+    static constexpr auto value = terms::term_t{std::numeric_limits<int32_t>::max()};
+};
+}
+
 
 namespace samet::terms {
 
 namespace {
+
 using poly_t = smt::arithmetic::Polynomial<term_t>;
 struct Converter {
     explicit Converter(TermTable & term_table) : term_table(term_table) {}
