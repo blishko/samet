@@ -19,6 +19,7 @@ target_sources(libsamet
         smt/cdcl/internal/TheoryModule.cpp
         terms/TermHashTable.cpp
         terms/TermManager.cpp
+        terms/TermRef.cpp
         terms/TermTable.cpp
         terms/TypeTable.cpp
     )
