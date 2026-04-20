@@ -2,8 +2,10 @@
 
 #include "Context.hpp"
 
-#include <ranges>
 #include <utils/Macros.hpp>
+
+#include <ranges>
+
 
 namespace samet::sat::internal {
 ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
@@ -39,7 +41,7 @@ ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
                     }
                 } else {
                     assert(false);
-                    TODO; // This should not happen?
+                    SHOULD_BE_UNREACHABLE; // This should not happen?
                 }
             }
         }
