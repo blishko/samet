@@ -46,6 +46,7 @@ public:
 
     void add_term(TVar var, Rational coeff);
     void divide_by(Rational const &);
+    void multiply_by(Rational const &);
     void negate();
 
     using mergeFunctionInformerType = void(*)(TVar);
@@ -94,6 +95,13 @@ template<SimpleVar TVar>
 void Polynomial<TVar>::divide_by(Rational const & r) {
     for(auto & term : terms) {
         term.coeff /= r;
+    }
+}
+
+template<SimpleVar TVar>
+void Polynomial<TVar>::multiply_by(Rational const & r) {
+    for(auto & term : terms) {
+        term.coeff *= r;
     }
 }
 
