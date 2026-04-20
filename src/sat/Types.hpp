@@ -67,5 +67,7 @@ private:
 enum class Result { SAT, UNSAT, UNKNOWN, ERROR };
 } // namespace samet::sat
 
-
+template<> struct std::hash<samet::sat::Literal> {
+    size_t operator()(samet::sat::Literal const l) const noexcept { return std::hash<samet::sat::index_t>()(l.index()); }
+};
 #endif //TYPES_HPP
