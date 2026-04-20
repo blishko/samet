@@ -21,3 +21,19 @@ TEST(SMT_CDCL_Boolean_Distributivity_Law) {
     auto const res = cdcl.check_sat({manager.mk_not(distributivity_law)});
     EXPECT_EQ(samet::smt::Result::UNSAT, res);
 }
+
+TEST(SMT_CDCL_LA_Monotonocity) {
+    TermManager manager;
+    auto const real_type = type_t::real_type();
+    term_t const zero = manager.mk_rational_constant(0);
+    term_t const x = manager.mk_uninterpreted_constant(real_type);
+    term_t const y = manager.mk_uninterpreted_constant(real_type);
+    term_t const x_plus_y = manager.mk_arithmetic_plus(x, y);
+    term_t const x_ineq = manager.mk_arithmetic_gt(x, zero);
+    term_t const y_ineq = manager.mk_arithmetic_gt(y, zero);
+    term_t const x_plus_y_ineq = manager.mk_arithmetic_gt(x_plus_y, zero);
+    term_t const claim = manager.mk_implies(manager.mk_binary_and(x_ineq, y_ineq), x_plus_y_ineq);
+    CDCL cdcl(manager);
+    auto const res = cdcl.check_sat({manager.mk_not(claim)});
+    EXPECT_EQ(samet::smt::Result::UNSAT, res);
+}
