@@ -4,6 +4,7 @@
 #include "Integers.hpp"
 
 #include <cassert>
+#include <string>
 
 namespace samet {
 class Rational {
@@ -37,6 +38,8 @@ public:
     [[nodiscard]] Rational inverse() const;
 
     static uint64_t hash(Rational const & rational);
+
+    std::string pp() const;
 private:
     void normalize();
 
@@ -48,6 +51,8 @@ Rational operator+(Rational const & lhs, Rational const & rhs);
 Rational operator-(Rational const & lhs, Rational const & rhs);
 Rational operator*(Rational const & lhs, Rational const & rhs);
 Rational operator/(Rational const & lhs, Rational const & rhs);
+
+Rational operator-(Rational const & r);
 
 bool is_positive(Rational const &);
 bool is_negative(Rational const &);

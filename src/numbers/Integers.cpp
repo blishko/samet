@@ -200,5 +200,12 @@ uint64_t Integer::hash() const {
     }
 }
 
+std::string Integer::pp() const {
+    if (std::holds_alternative<Small>(rep)) {
+        auto val = std::get<Small>(rep).value;
+        return std::to_string(val);
+    }
+    TODO;
+}
 
 } // namespace samet

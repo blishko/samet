@@ -6,7 +6,6 @@
 #include <numeric>
 
 
-
 namespace samet {
 
 Rational::Rational(int64_t const numerator, int64_t const denominator) {
@@ -82,6 +81,12 @@ Rational operator/(Rational const & lhs, Rational const & rhs) {
     return res;
 }
 
+Rational operator-(Rational const & r) {
+    Rational res = r;
+    res.negate();
+    return res;
+}
+
 Rational & Rational::operator+=(Rational const & rhs) {
     auto & lhs = *this;
     lhs.numerator = (lhs.numerator * rhs.denominator) + (lhs.denominator * rhs.numerator);
@@ -148,6 +153,13 @@ bool is_positive(Rational const & r) {
 
 bool is_negative(Rational const & r) {
     return r.sign() < 0;
+}
+
+std::string Rational::pp() const {
+    if (denominator.is_one()) {
+        return numerator.pp();
+    }
+    TODO;
 }
 
 }

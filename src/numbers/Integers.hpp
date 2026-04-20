@@ -40,6 +40,8 @@ public:
 
     uint64_t hash() const;
 
+    std::string pp() const;
+
 private:
     void force_large();
 
