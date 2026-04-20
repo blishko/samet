@@ -1,5 +1,6 @@
 #include "Simplex.hpp"
 
+#include "Bound.hpp"
 #include "Delta.hpp"
 #include "Tableau.hpp"
 
@@ -13,27 +14,6 @@
 namespace samet::smt::arithmetic {
 
 inline auto as_id(Handle const h) { return h.id(); }
-
-enum class BoundType : char {LOWER, UPPER};
-enum class BoundStrictness : char {NONSTRICT, STRICT};
-
-struct Bound {
-    BoundType const type;
-    BoundStrictness const strictness;
-    Rational const value;
-    [[nodiscard]] bool is_stronger_than(Bound const & other) const;
-    [[nodiscard]] bool is_strict() const { return strictness == BoundStrictness::STRICT; }
-    [[nodiscard]] bool is_lower() const { return type == BoundType::LOWER; }
-};
-
-struct OwnedBound {
-    Handle handle;
-    Bound b;
-};
-
-bool Bound::is_stronger_than(Bound const & other) const {
-    TODO;
-}
 
 Delta as_delta(Bound const & bound) {
     if (bound.is_strict()) {
@@ -49,12 +29,10 @@ bool is_bound_satisfied(Bound const & bound, Delta const & value) {
     return as_delta(bound) >= value;
 }
 
-
-
 bool in_conflict(Bound const & lower, Bound const & upper) {
     assert(lower.type == BoundType::LOWER);
     assert(upper.type == BoundType::UPPER);
-    auto cmp = (lower.value <=> upper.value);
+    auto const cmp = (lower.value <=> upper.value);
     return cmp > 0 or (cmp == 0 and (lower.is_strict() or upper.is_strict()));
 }
 
