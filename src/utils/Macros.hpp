@@ -1,6 +1,18 @@
-#ifndef UTILS_HPP
-#define UTILS_HPP
+#ifndef SAMET_MACROS_HPP
+#define SAMET_MACROS_HPP
 
-#define TODO throw std::logic_error("Not implemented yet!")
+#include <source_location>
+#include <stdexcept>
+#include <string>
 
-#endif //UTILS_HPP
+[[noreturn]] inline void unreachable(std::source_location const loc = std::source_location::current()) {
+    throw std::logic_error(
+        std::string("Location should not have been reached\n   in ") + loc.function_name() +
+        "\n   at " + loc.file_name() + ":" + std::to_string(loc.line()));
+}
+
+#define SHOULD_BE_UNREACHABLE unreachable(std::source_location::current())
+
+
+
+#endif //SAMET_MACROS_HPP
