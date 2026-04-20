@@ -2,6 +2,7 @@
 
 #include "TermTable.hpp"
 #include "TypeTable.hpp"
+#include "utils/Macros.hpp"
 
 #include <smt/arithmetic/Polynomial.hpp> // TODO: Remove this dependency or move the Polynomial implementation
 #include <utils/Concepts.hpp>
@@ -495,6 +496,10 @@ term_t TermManager::mk_rational_constant(std::int64_t numerator, std::int64_t de
     return term_table->arithmetic_constant(value);
 }
 
+term_t TermManager::mk_rational_constant(Rational const & value) {
+    return term_table->arithmetic_constant(value);
+}
+
 bool TermManager::is_var_like(term_t t) const
 {
     auto kind = get_kind(t);
@@ -536,6 +541,7 @@ term_t TermManager::mk_arithmetic_geq(term_t const t1, term_t const t2)
     {
         return term_table->arithmetic_constant_value(diff) >= Rational(0) ? TermTable::true_term : TermTable::false_term;
     }
+    // TODO: Normalize to ensure leading coefficient is +/-1
     return term_table->arithmetic_geq_zero(diff);
 }
 
@@ -560,7 +566,56 @@ term_t TermManager::mk_arithmetic_minus(term_t const t1, term_t const t2) {
 }
 
 term_t TermManager::mk_arithmetic_times(std::span<term_t> args) {
-    TODO;
+    Rational constant{1};
+    std::optional<term_t> other;
+    for (auto arg : args) {
+        auto kind = get_kind(arg);
+        if (kind == Kind::ARITH_CONSTANT) {
+            constant *= arithmetic_constant_value(arg);
+            continue;
+        }
+        if (kind == Kind::UNINTERPRETED_TERM) {
+            if (other) {
+                TODO; // Nonlinear expression
+            }
+            other = arg;
+            continue;
+        }
+        if (kind == Kind::ARITH_PRODUCT) {
+            if (other) {
+                TODO; // Nonlinear expression
+            }
+            auto inner = var_of_product(arg);
+            auto const & coeff = coeff_of_product(arg);
+            constant *= coeff;
+            other = inner;
+            continue;
+        }
+        if (kind == Kind::ARITH_POLY) {
+            if (other) {
+                TODO; // Nonlinear expression
+            }
+            other = arg;
+            continue;
+        }
+        SHOULD_BE_UNREACHABLE;
+    }
+    if (not other) {
+        return mk_rational_constant(constant);
+    }
+    if (is_one(constant)) {
+        return *other;
+    }
+    Converter converter(*term_table);
+    auto poly = converter.term_to_poly(*other);
+    poly.multiply_by(constant);
+    return converter.poly_to_term(poly);
+}
+
+term_t TermManager::mk_arithmetic_times(term_t const t1, term_t const t2) {
+    // TODO: normalize terms here?
+    std::array a{t1,t2};
+    return mk_arithmetic_times(a);
 }
 
 term_t TermManager::mk_divides(term_t, term_t) {

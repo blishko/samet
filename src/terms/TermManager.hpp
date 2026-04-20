@@ -94,10 +94,11 @@ public:
      * Arithmetic terms
      */
 
-    term_t mk_integer_constant(std::string const& str);
+    term_t mk_integer_constant(std::string const & str);
 
-    term_t mk_rational_constant(std::string const& str);
+    term_t mk_rational_constant(std::string const & str);
     term_t mk_rational_constant(std::int64_t numerator, std::int64_t denumerator = 1);
+    term_t mk_rational_constant(Rational const &);
 
     term_t mk_arithmetic_eq(term_t t1, term_t t2);
 
@@ -117,6 +118,7 @@ public:
     term_t mk_arithmetic_plus(term_t t1, term_t t2);
 
     term_t mk_arithmetic_times(std::span<term_t> args);
+    term_t mk_arithmetic_times(term_t t1, term_t t2);
 
     term_t mk_divides(term_t t1, term_t t2);
 
