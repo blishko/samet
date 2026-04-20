@@ -3,6 +3,7 @@
 
 #include <compare>
 #include <cstdint>
+#include <functional>
 
 #include <utils/Concepts.hpp>
 
@@ -23,6 +24,10 @@ template<>
 struct Undef<smt::arithmetic::Handle> {
     static constexpr auto value = smt::arithmetic::Handle{std::numeric_limits<std::uint_fast32_t>::max()};
 };
-}
+} // namespace samet
+
+template<> struct std::hash<samet::smt::arithmetic::Handle> {
+    size_t operator()(samet::smt::arithmetic::Handle const h) const noexcept { return std::hash<samet::smt::arithmetic::Handle::id_t>()(h.id()); }
+};
 
 #endif // SAMET_HANDLE_HPP
