@@ -9,6 +9,7 @@ target_sources(libsamet
         sat/internal/Assignment.cpp
         sat/internal/ConflictAnalysis.cpp
         sat/internal/Context.cpp
+        sat/internal/ExternalPropagatorProxy.cpp
         smt/arithmetic/Delta.cpp
         smt/arithmetic/Facade.cpp
         smt/arithmetic/Simplex.cpp

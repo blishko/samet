@@ -2,13 +2,17 @@
 
 #include "ImplicationGraph.hpp"
 
-#include <utils/Macros.hpp>
+#include <utils/Todo.hpp>
 
 #include <ranges>
 
 namespace samet::sat::internal {
 
-Context::Context() : conflict_analysis(*this) {}
+Context::Context() : conflict_analysis(*this), external_propagator_proxy(this) {}
+
+void Context::connect_external_propagator(ExternalPropagator * p) {
+    external_propagator_proxy.set_external_propagator(p);
+}
 
 Result Context::check() {
     Result res = Result::UNKNOWN;
@@ -31,9 +35,19 @@ Result Context::check() {
         auto maybeLiteral = decide();
         if (maybeLiteral.has_value()) {
             trail.new_decision_level();
+            external_propagator_proxy.notify_new_decision_level();
             process_assigned_literal(maybeLiteral.value(), implication_graph::Reason::from_decision());
+            external_propagator_proxy.notify_assignments();
         } else {
-            return Result::SAT;
+            auto result = external_propagator_proxy.cb_check_model();
+            if (result.is_ok()) {
+                return Result::SAT;
+            } else {
+                auto conflict_clause = result.get_conflict();
+                auto maybeRef = process_external_clause(Clause{std::move(conflict_clause)});
+                assert(maybeRef);
+                res = process_conflict({*maybeRef});
+            }
         }
     }
     return res;
@@ -114,16 +128,81 @@ void Context::process_assigned_literal(Literal const lit, implication_graph::Rea
 }
 
 std::optional<Conflict> Context::external_propagate() {
+    if (not external_propagator_proxy.has_propagator())
+        return std::nullopt;
+    external_propagator_proxy.notify_assignments();
+    auto maybeLiteral = external_propagator_proxy.cb_external_propagate();
+    while (maybeLiteral) {
+        Literal const lit = *maybeLiteral;
+        if (assignment.is_true(lit)) {
+            // skip, already known
+        } else if (assignment.is_false(lit)) {
+            TODO; // conflict
+        } else {
+            assert(not assignment.has_value(lit));
+            process_assigned_literal(lit, implication_graph::Reason::from_external_propagator());
+            auto maybe_conflict = propagate();
+            if (maybe_conflict)
+                return maybe_conflict;
+        }
+        external_propagator_proxy.notify_assignments();
+        maybeLiteral = external_propagator_proxy.cb_external_propagate();
+    }
     return std::nullopt;
 }
 
 std::optional<Conflict> Context::add_external_clause() {
+    if (not external_propagator_proxy.has_propagator())
+        return std::nullopt;
+    external_propagator_proxy.notify_assignments();
+    bool external_clause_exists = external_propagator_proxy.cb_has_external_clause();
+    while (external_clause_exists) {
+        auto clause = external_propagator_proxy.get_external_clause();
+        bool const falsified = std::ranges::all_of(clause, [&](Literal const l) { return assignment.is_false(l); });
+        auto maybeRef = process_external_clause(std::move(clause));
+        if (falsified) {
+            assert(maybeRef);
+            return Conflict{maybeRef.value()};
+        }
+        auto maybeConflict = propagate();
+        if (maybeConflict)
+            return *maybeConflict;
+        external_clause_exists = external_propagator_proxy.cb_has_external_clause();
+    }
     return std::nullopt;
 }
 
+std::optional<clauses::ClauseRef> Context::process_external_clause(Clause clause) {
+    auto is_satisfied_at_level_0 = [&] {
+        return std::any_of(clause.begin(), clause.end(), [&](Literal const l) {
+            return assignment.is_true(l) and implication_graph.decision_level(l.var()) == 0;
+        });
+    };
+    if (is_satisfied_at_level_0()) {
+        return std::nullopt;
+    }
+    auto const tag = ClauseTag::ORIGINAL; // TODO: Enable forgettable external clauses
+    auto const ref = attach_clause(std::move(clause), tag);
+    return ref;
+}
+
 std::optional<Literal> Context::decide() {
+    if (external_propagator_proxy.has_propagator()) {
+        external_propagator_proxy.notify_assignments();
+        auto const maybeLit = external_propagator_proxy.cb_decide();
+        if (maybeLit) {
+            Literal const lit = *maybeLit;
+            if (not assignment.has_value(lit))
+                return maybeLit;
+        }
+    }
+    auto const maybeVar = assignment.get_unassigned();
+    if (not maybeVar)
+        return std::nullopt;
+    auto const var = *maybeVar;
+    auto const maybeLit = external_propagator_proxy.cb_decide_polarity(var);
     // TODO: Improve
-    return assignment.get_unassigned().transform([](Variable v) { return Literal(v, Sign::POSITIVE); });
+    return maybeLit.value_or(Literal(var, Sign::POSITIVE));
 }
 
 Result Context::process_conflict(Conflict conflict) {
@@ -147,11 +226,12 @@ Result Context::process_conflict(Conflict conflict) {
     return Result::UNKNOWN;
 }
 
-void Context::backtrack(dec_lev_t level) {
+void Context::backtrack(dec_lev_t const level) {
     assert(level <= trail.current_decision_level()); // TODO: Check if this is really true
     trail.backtrack(level, [this](Literal lit) {
         assignment.unset(lit);
     });
+    external_propagator_proxy.notify_backtrack(level);
     // TODO: We don't need to drop the information in implication graph!?
 }
 

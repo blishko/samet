@@ -5,9 +5,11 @@
 #include "ClauseAllocator.hpp"
 #include "ClauseDatabase.hpp"
 #include "ConflictAnalysis.hpp"
+#include "ExternalPropagatorProxy.hpp"
 #include "ImplicationGraph.hpp"
 #include "Trail.hpp"
 #include "Watchlists.hpp"
+
 
 #include <optional>
 #include <queue>
@@ -19,6 +21,7 @@ public:
     Context();
     Result check();
     Result add_original_clause(Clause c);
+    void connect_external_propagator(ExternalPropagator *);
 
     /// helper methods
 
@@ -44,6 +47,7 @@ private:
 
     std::optional<Conflict> external_propagate();
     std::optional<Conflict> add_external_clause();
+    std::optional<clauses::ClauseRef> process_external_clause(Clause);
 
     Result process_conflict(Conflict);
     void backtrack(dec_lev_t);
@@ -62,6 +66,7 @@ private:
     implication_graph::Graph implication_graph;
     ConflictAnalysis conflict_analysis;
     Trail trail;
+    ExternalPropagatorProxy external_propagator_proxy;
 };
 } // namespace samet::sat::internal
 

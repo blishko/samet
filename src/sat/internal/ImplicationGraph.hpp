@@ -30,6 +30,12 @@ public:
         return ret;
     }
 
+    static Reason from_external_propagator() {
+        Reason ret;
+        ret.tag = External{};
+        return ret;
+    }
+
     [[nodiscard]] clauses::ClauseRef general_clause_reason() const {
         assert(general_clause());
         return std::get<GeneralClause>(tag).cref;
@@ -38,11 +44,13 @@ public:
     [[nodiscard]] bool unit_clause() const { return std::holds_alternative<Unit>(tag); }
     [[nodiscard]] bool decision() const { return std::holds_alternative<Decision>(tag); }
     [[nodiscard]] bool general_clause() const { return std::holds_alternative<GeneralClause>(tag); }
+    [[nodiscard]] bool external() const { return std::holds_alternative<External>(tag); }
 private:
     struct Unit{};
     struct Decision{};
     struct GeneralClause{clauses::ClauseRef cref;};
-    std::variant<Unit, Decision, GeneralClause> tag;
+    struct External{};
+    std::variant<Unit, Decision, GeneralClause, External> tag;
 
 };
 

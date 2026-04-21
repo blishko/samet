@@ -7,6 +7,7 @@ namespace samet::sat {
 struct ExternalSolver::Impl {
 public:
     Result check(std::vector<Clause> const & clauses);
+    void connect_external_propagator(ExternalPropagator *);
 private:
     internal::Context context;
 };
@@ -19,6 +20,9 @@ Result ExternalSolver::Impl::check(std::vector<Clause> const & clauses) {
     return context.check();
 }
 
+void ExternalSolver::Impl::connect_external_propagator(ExternalPropagator * p) {
+    return context.connect_external_propagator(p);
+}
 
 ExternalSolver::ExternalSolver() : pimpl(std::make_unique<Impl>()) {}
 
@@ -26,6 +30,10 @@ ExternalSolver::~ExternalSolver() = default;
 
 Result ExternalSolver::check(std::vector<Clause> const & clauses) {
     return pimpl->check(clauses);
+}
+
+void ExternalSolver::connect_external_propagator(ExternalPropagator * p) {
+    return pimpl->connect_external_propagator(p);
 }
 
 }
