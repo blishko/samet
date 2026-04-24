@@ -5,23 +5,30 @@
 #include <sat/Types.hpp>
 
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 namespace samet::sat {
+
+class ExternalPropagatorError : public std::logic_error {
+public:
+    explicit ExternalPropagatorError(std::string const & message) : std::logic_error(message) {}
+};
+
 class ExternalPropagator {
 public:
     virtual ~ExternalPropagator() = default;
-    virtual void notify_assignment(std::vector<Literal> const & lits) = 0;
-    virtual void notify_new_decision_level() = 0;
-    virtual void notify_backtrack(size_t new_level) = 0;
+    virtual void notify_assignment(std::vector<Literal> const & lits) {}
+    virtual void notify_new_decision_level() {}
+    virtual void notify_backtrack(size_t new_level) {}
 
-    virtual std::optional<Literal> cb_decide() = 0;
-    virtual std::optional<Literal> cb_decide_polarity(Variable) = 0;
-    virtual std::optional<Literal> cb_propagate() = 0;
-    virtual bool cb_check_found_model(const std::vector<Literal> & model) = 0;
-    virtual bool cb_has_external_clause() = 0;
-    virtual std::vector<Literal> cb_add_external_clause() = 0;
-    virtual std::vector<Literal> cb_add_reason_clause(Literal propagated_lit) = 0;
+    virtual std::optional<Literal> cb_decide() { return std::nullopt; }
+    virtual std::optional<Literal> cb_decide_polarity(Variable) { return std::nullopt; }
+    virtual std::optional<Literal> cb_propagate() { return std::nullopt; }
+    virtual bool cb_check_found_model(const std::vector<Literal> & model) { return true; }
+    virtual bool cb_has_external_clause() { return false; }
+    virtual std::vector<Literal> cb_add_external_clause() { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
+    virtual std::vector<Literal> cb_add_reason_clause(Literal propagated_lit) { throw ExternalPropagatorError("Unexpected call to cb_add_reason_clause"); }
 };
 } // namespace samet::sat
 #endif //SAMET_EXTERNALPROPAGATOR_HPP
