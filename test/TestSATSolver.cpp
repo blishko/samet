@@ -1,7 +1,11 @@
 #include "TestFramework.hpp"
 
 #include <sat/Solver.hpp>
+#include <sat/ExternalPropagator.hpp>
 #include <utils/StrongTypes.hpp>
+
+#include <deque>
+#include <span>
 
 using namespace samet::sat;
 
@@ -84,3 +88,71 @@ TEST(Test_PigeonHole_ElevenPigeons_ElevenHoles) {
     auto const res = solve_pigeon_hole(Pigeons{11}, Holes{11});
     ASSERT_EQ(res, Result::SAT);
 }
+
+std::vector<Clause> from_dimacs(std::vector<std::vector<int>> const & dimacs_clauses) {
+    std::vector<Clause> clauses;
+    clauses.reserve(dimacs_clauses.size());
+    for (auto const & clause : dimacs_clauses) {
+        if (clause.empty() || clause.back() != 0) {
+            throw std::logic_error("Invalid dimacs format");
+        }
+        std::vector<Literal> literals;
+        literals.reserve(clause.size());
+        std::ranges::transform(std::span(clause.data(), clause.size() - 1), std::back_inserter(literals), [](int const lit) {
+            assert(lit != 0);
+            bool const positive = lit > 0;
+            unsigned const var = (positive ? lit : -lit) - 1;
+            return Literal{Variable{var}, positive ? Sign::POSITIVE : Sign::NEGATIVE};
+        });
+        clauses.emplace_back(std::move(literals));
+    }
+    return clauses;
+}
+
+TEST(Test_ExternalPropagator_CountDecisions) {
+struct DecisionCountingPropagator : public ExternalPropagator {
+    void notify_new_decision_level() override {
+        ++decisions_made;
+    }
+    std::size_t decisions_made{0};
+};
+    DecisionCountingPropagator propagator;
+    ExternalSolver solver;
+    solver.connect_external_propagator(&propagator);
+    auto const res = solver.check(from_dimacs({{1,2,0}}));
+    ASSERT_EQ(res, Result::SAT);
+    EXPECT_TRUE(propagator.decisions_made > 0);
+}
+
+TEST(Test_ExternalPropagator_ForbidPositiveSoliutions) {
+    struct ForbiddingPropagator : public ExternalPropagator {
+        bool cb_check_found_model(const std::vector<Literal> & model) override {
+            for (Literal lit : model) {
+                if (not lit.is_negated()) {
+                    to_forbid.push_back(lit);
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool cb_has_external_clause() override {
+            return not to_forbid.empty();
+        }
+        std::vector<Literal> cb_add_external_clause() override {
+            if (to_forbid.empty())
+                throw ExternalPropagatorError{"Unexpected call to cb_add_external_clause"};
+            Literal const lit = to_forbid.front();
+            to_forbid.pop_front();
+            return {~lit};
+        }
+
+        std::deque<Literal> to_forbid;
+    };
+    ForbiddingPropagator propagator;
+    ExternalSolver solver;
+    solver.connect_external_propagator(&propagator);
+    auto const res = solver.check(from_dimacs({{1,2,0}}));
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
