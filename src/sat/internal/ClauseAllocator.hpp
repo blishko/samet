@@ -14,11 +14,13 @@ struct ClauseRef {
 
 class Allocator {
 public:
-    ClauseRef add_clause(Clause clause) {
-        uint32_t index = clauses.size();
+    ClauseRef allocate_clause(Clause clause) {
+        uint32_t const index = clauses.size();
         clauses.push_back(std::move(clause));
         return ClauseRef{index};
     }
+
+    void deallocate_clause(ClauseRef);
 
     [[nodiscard]] Clause & get(ClauseRef const cref) { assert(clauses.size() > cref.offset); return clauses[cref.offset]; }
     [[nodiscard]] Clause const & get(ClauseRef const cref) const { assert(clauses.size() > cref.offset); return clauses[cref.offset]; }

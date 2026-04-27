@@ -2,6 +2,7 @@
 
 #include "ImplicationGraph.hpp"
 
+#include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
 #include <ranges>
@@ -22,14 +23,8 @@ Result Context::check() {
             res = process_conflict(maybeConflict.value());
             continue;
         }
-        maybeConflict = external_propagate();
-        if (maybeConflict.has_value()) {
-            res = process_conflict(maybeConflict.value());
-            continue;
-        }
-        maybeConflict = add_external_clause();
-        if (maybeConflict.has_value()) {
-            res = process_conflict(maybeConflict.value());
+        res = check_external_info();
+        if (res != Result::UNKNOWN) {
             continue;
         }
         auto maybeLiteral = decide();
@@ -44,9 +39,10 @@ Result Context::check() {
                 return Result::SAT;
             } else {
                 auto conflict_clause = result.get_conflict();
-                auto maybeRef = process_external_clause(Clause{std::move(conflict_clause)});
-                assert(maybeRef);
-                res = process_conflict({*maybeRef});
+                auto next_action = process_external_clause(Clause{std::move(conflict_clause)});
+                if (next_action == NextAction::UNSAT) { return Result::UNSAT; }
+                VERIFY(next_action == NextAction::PROPAGATE);
+                res = Result::UNKNOWN; // continue with propagation in the next iteration
             }
         }
     }
@@ -127,9 +123,20 @@ void Context::process_assigned_literal(Literal const lit, implication_graph::Rea
     propagation_queue.push_back(lit);
 }
 
-std::optional<Conflict> Context::external_propagate() {
+Result Context::check_external_info() {
     if (not external_propagator_proxy.has_propagator())
-        return std::nullopt;
+        return Result::UNKNOWN;
+    auto const propagate_result = check_external_propagate();
+    if (propagate_result == Result::UNSAT) { return Result::UNSAT; }
+    VERIFY(propagate_result == Result::UNKNOWN);
+    auto const external_clauses_result = check_external_clauses();
+    // TODO: If we have propagated something while checking external clauses, we could try another round of external propagate
+    return external_clauses_result;
+
+}
+
+Result Context::check_external_propagate() {
+    VERIFY(external_propagator_proxy.has_propagator());
     external_propagator_proxy.notify_assignments();
     auto maybeLiteral = external_propagator_proxy.cb_external_propagate();
     while (maybeLiteral) {
@@ -142,48 +149,96 @@ std::optional<Conflict> Context::external_propagate() {
             assert(not assignment.has_value(lit));
             process_assigned_literal(lit, implication_graph::Reason::from_external_propagator());
             auto maybe_conflict = propagate();
-            if (maybe_conflict)
-                return maybe_conflict;
+            if (maybe_conflict) {
+                // NOTE: Let's stop with external propagation even if we only backtrack (to fix the conflict).
+                return process_conflict(*maybe_conflict);
+            }
         }
         external_propagator_proxy.notify_assignments();
         maybeLiteral = external_propagator_proxy.cb_external_propagate();
     }
-    return std::nullopt;
+    return Result::UNKNOWN;
 }
 
-std::optional<Conflict> Context::add_external_clause() {
-    if (not external_propagator_proxy.has_propagator())
-        return std::nullopt;
+Result Context::check_external_clauses() {
+    VERIFY(external_propagator_proxy.has_propagator());
     external_propagator_proxy.notify_assignments();
     bool external_clause_exists = external_propagator_proxy.cb_has_external_clause();
     while (external_clause_exists) {
         auto clause = external_propagator_proxy.get_external_clause();
-        bool const falsified = std::ranges::all_of(clause, [&](Literal const l) { return assignment.is_false(l); });
-        auto maybeRef = process_external_clause(std::move(clause));
-        if (falsified) {
-            assert(maybeRef);
-            return Conflict{maybeRef.value()};
+        auto result = process_external_clause(std::move(clause));
+        switch (result) {
+            case NextAction::UNDEF:
+                SHOULD_BE_UNREACHABLE;
+            case NextAction::PROPAGATE: {
+                auto maybeConflict = propagate();
+                if (maybeConflict)
+                    return process_conflict(*maybeConflict);
+            }
+            case NextAction::DECIDE:
+                break;
+            case NextAction::UNSAT:
+                return Result::UNSAT;
         }
-        auto maybeConflict = propagate();
-        if (maybeConflict)
-            return *maybeConflict;
         external_clause_exists = external_propagator_proxy.cb_has_external_clause();
     }
-    return std::nullopt;
+    return Result::UNKNOWN;
 }
 
-std::optional<clauses::ClauseRef> Context::process_external_clause(Clause clause) {
-    auto is_satisfied_at_level_0 = [&] {
-        return std::any_of(clause.begin(), clause.end(), [&](Literal const l) {
-            return assignment.is_true(l) and implication_graph.decision_level(l.var()) == 0;
-        });
-    };
-    if (is_satisfied_at_level_0()) {
-        return std::nullopt;
-    }
+Context::NextAction Context::process_external_clause(Clause clause) {
+    VERIFY(not clause.is_empty());
+    // TODO: Ensure the clause is normalized
+    // TODO: Unify with add_original_clause?
+    NextAction next_action = NextAction::UNDEF;
     auto const tag = ClauseTag::ORIGINAL; // TODO: Enable forgettable external clauses
-    auto const ref = attach_clause(std::move(clause), tag);
-    return ref;
+    auto const maybe_min_level_where_satisfied = [&] {
+        std::optional<dec_lev_t> satisfied_at = std::nullopt;
+        for (Literal l : clause) {
+            if (not assignment.is_true(l)) { continue; }
+            auto level = implication_graph.decision_level(l.var());
+            if (not satisfied_at or satisfied_at.value() > level) { satisfied_at = level; }
+        }
+        return satisfied_at;
+    }();
+    if (maybe_min_level_where_satisfied) {
+        if (maybe_min_level_where_satisfied.value() == 0) {
+            return NextAction::DECIDE; // Satisfied at level 0 -> We can ignore it
+        }
+        if (clause.size() == 1) {
+            TODO;
+        }
+        attach_clause(allocate_clause(std::move(clause)), tag);
+        return NextAction::DECIDE;
+    }
+    // Here we know the clause is not satisfied, let's check if it is falsified
+    if (bool const falsified = std::ranges::all_of(clause, [&](Literal const l) { return assignment.is_false(l); })) {
+        dec_lev_t const max_decision_level = std::ranges::max(
+            clause | std::views::transform([this](Literal const lit) { return implication_graph.decision_level(lit.var()); })
+        );
+        backtrack(max_decision_level);
+
+        auto const ref = allocate_clause(std::move(clause));
+        // TODO: attach this clause as well or not?
+        auto res = process_conflict(Conflict{ref});
+        switch (res) {
+            case Result::UNSAT:
+                return NextAction::UNSAT;
+            case Result::UNKNOWN:
+                return NextAction::PROPAGATE;
+            default:
+                SHOULD_BE_UNREACHABLE;
+        }
+    }
+    // Here we know the clause is not satisfied nor falsified -> just do what you would do with original clause
+    if (clause.size() == 1) {
+        backtrack(0);
+        process_assigned_literal(clause[0], implication_graph::Reason::from_unit_clause());
+        return NextAction::PROPAGATE;
+    }
+    // TODO: We can propagate if there is only one non-falsified literal
+    attach_clause(allocate_clause(std::move(clause)), tag);
+    return NextAction::DECIDE;
+
 }
 
 std::optional<Literal> Context::decide() {
@@ -217,9 +272,10 @@ Result Context::process_conflict(Conflict conflict) {
 
     Literal assigned_lit = learnt_clause[0];
     assert(not assignment.has_value(assigned_lit));
-    implication_graph::Reason reason = [&]() {
+    implication_graph::Reason const reason = [&]() {
         if (learnt_clause.size() == 1) { return implication_graph::Reason::from_unit_clause(); }
-        clauses::ClauseRef cref = attach_clause(std::move(learnt_clause), ClauseTag::LEARNT);
+        clauses::ClauseRef const cref = allocate_clause(std::move(learnt_clause));
+        attach_clause(cref, ClauseTag::LEARNT);
         return implication_graph::Reason::from_clause(cref);
     }();
     process_assigned_literal(assigned_lit, reason);
@@ -236,7 +292,7 @@ void Context::backtrack(dec_lev_t const level) {
 }
 
 Result Context::add_original_clause(Clause clause) {
-    assert(current_decision_level() == 0);
+    VERIFY(current_decision_level() == 0);
     for (Literal lit : clause) {
         add_var(lit.var());
     }
@@ -257,17 +313,20 @@ Result Context::add_original_clause(Clause clause) {
     if (literals.size() == 1) {
         process_assigned_literal(literals[0], implication_graph::Reason::from_unit_clause());
     } else {
-        attach_clause(Clause{std::move(literals)}, ClauseTag::ORIGINAL);
+        attach_clause(allocate_clause(Clause{std::move(literals)}), ClauseTag::ORIGINAL);
     }
     return Result::UNKNOWN;
 }
 
+clauses::ClauseRef Context::allocate_clause(Clause clause) {
+    return clause_allocator.allocate_clause(std::move(clause));
+}
 
-clauses::ClauseRef Context::attach_clause(Clause clause, ClauseTag tag) {
-    assert(clause.size() >= 2);
-    Literal first = clause[0];
-    Literal second = clause[1];
-    auto ref = clause_allocator.add_clause(std::move(clause));
+void Context::attach_clause(clauses::ClauseRef const ref, ClauseTag const tag) {
+    auto const & clause = clause_allocator.get(ref);
+    VERIFY(clause.size() >= 2);
+    Literal const first = clause[0];
+    Literal const second = clause[1];
     switch (tag) {
         case ClauseTag::ORIGINAL:
             clause_database.add_input_clause(ref);
@@ -277,7 +336,6 @@ clauses::ClauseRef Context::attach_clause(Clause clause, ClauseTag tag) {
             break;
     }
     watchlists.watch(ref, first, second);
-    return ref;
 }
 
 void Context::add_var(Variable v) {

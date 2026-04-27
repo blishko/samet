@@ -45,15 +45,20 @@ private:
     std::optional<Literal> decide();
     void process_assigned_literal(Literal lit, implication_graph::Reason reason);
 
-    std::optional<Conflict> external_propagate();
-    std::optional<Conflict> add_external_clause();
-    std::optional<clauses::ClauseRef> process_external_clause(Clause);
+    // Methods related to external hooks
+    Result check_external_info();
+    Result check_external_propagate();
+    Result check_external_clauses();
+
+    enum struct NextAction : char {UNDEF, PROPAGATE, DECIDE, UNSAT};
+    NextAction process_external_clause(Clause);
 
     Result process_conflict(Conflict);
     void backtrack(dec_lev_t);
 
     enum struct ClauseTag {ORIGINAL, LEARNT};
-    clauses::ClauseRef attach_clause(Clause, ClauseTag);
+    clauses::ClauseRef allocate_clause(Clause);
+    void attach_clause(clauses::ClauseRef, ClauseTag);
 
     void add_var(Variable v);
     void new_var();
