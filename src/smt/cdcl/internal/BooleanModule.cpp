@@ -1,6 +1,6 @@
 #include "BooleanModule.hpp"
 
-#include <utils/Todo.hpp>
+#include <utils/Macros.hpp>
 
 #include <utility>
 
@@ -21,7 +21,6 @@ Result as_smt_result(sat::Result const res) {
             return Result::ERROR;
     }
     std::unreachable();
-
 }
 }
 
@@ -31,8 +30,9 @@ void BooleanModule::assert_clause(sat::Clause const & clause) {
 
 sat::Literal BooleanModule::get_sat_literal(term_t const t) {
     term_t const pt = positive_term(t);
-    assert(term_to_sat_var.contains(pt));
-    sat::Variable const var = term_to_sat_var.at(pt);
+    auto const it = term_to_sat_var.find(pt);
+    VERIFY(it != term_to_sat_var.end());
+    sat::Variable const var = it->second;
     sat::Literal const l = {var, t == pt ? sat::Sign::POSITIVE : sat::Sign::NEGATIVE};
     return l;
 }
@@ -42,8 +42,7 @@ sat::Literal BooleanModule::new_bool_term(term_t const t) {
     assert(not term_to_sat_var.contains(pt));
     sat::Variable var {.index = next_free_var_index++};
     auto [_, inserted] = term_to_sat_var.insert({pt, var});
-    assert(inserted);
-    (void)inserted;
+    VERIFY(inserted);
     sat::Literal const l = {var, t == pt ? sat::Sign::POSITIVE : sat::Sign::NEGATIVE};
     return l;
 }
