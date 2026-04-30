@@ -2,6 +2,7 @@
 #define SAMET_THEORYMODULE_HPP
 
 #include <sat/Types.hpp>
+#include <smt/Result.hpp>
 #include <terms/TermManager.hpp>
 #include <terms/TermTypes.hpp>
 
@@ -10,10 +11,17 @@
 namespace samet::smt::cdcl::internal {
 class TheoryModule {
 public:
-    TheoryModule(terms::TermManager & tm);
+    explicit TheoryModule(terms::TermManager & tm);
     ~TheoryModule();
     void declare_atom(terms::term_t, sat::Literal);
     void new_variable(terms::term_t);
+
+    void assert_literal(sat::Literal);
+    void make_checkpoint();
+    void backtrack_to_last_checkpoint();
+    Result check_satisfiability();
+
+
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl;

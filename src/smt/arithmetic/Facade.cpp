@@ -24,8 +24,8 @@ private:
 };
 
 void Mapper::new_entry(term_t t, sat::Literal l) {
-    assert(not term2lit.contains(t));
-    assert(not lit2term.contains(l));
+    VERIFY(not term2lit.contains(t));
+    VERIFY(not lit2term.contains(l));
     term2lit.insert({t,l});
     lit2term.insert({l,t});
 }
@@ -41,14 +41,14 @@ private:
 };
 
 void HandleMapper::new_entry(term_t t, Handle h) {
-    assert(not term2handle.contains(t));
-    assert(not handle2term.contains(h));
+    VERIFY(not term2handle.contains(t));
+    VERIFY(not handle2term.contains(h));
     term2handle.insert({t,h});
     handle2term.insert({h,t});
 }
 
 Handle HandleMapper::get_handle_for(term_t const t) const {
-    assert(term2handle.contains(t));
+    VERIFY(term2handle.contains(t));
     return term2handle.at(t);
 }
 
@@ -61,12 +61,12 @@ private:
 };
 
 void BoundsMapper::add_bound_for(sat::Literal const l, OwnedBound b) {
-    assert(not bounds.contains(l));
+    VERIFY(not bounds.contains(l));
     bounds.insert({l, std::move(b)});
 }
 
 OwnedBound const & BoundsMapper::get_bound_for(sat::Literal const l) {
-    assert(bounds.contains(l));
+    VERIFY(bounds.contains(l));
     return bounds.at(l);
 }
 
@@ -93,7 +93,7 @@ std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) 
     SHOULD_BE_UNREACHABLE;
 }
 
-bool is_negative(TermRef ref) {
+bool is_negative(TermRef const ref) {
     auto & tm = ref.manager();
     auto t = ref.term();
     auto const kind = tm.get_kind(t);
@@ -157,6 +157,10 @@ struct Facade::Impl {
 public:
     explicit Impl(TermManager & tm) : tm(tm) {}
     void declare_atom(term_t t, sat::Literal l);
+    void activate_literal(sat::Literal l);
+    void make_checkpoint();
+    void backtrack_to_last_checkpoint();
+    Result check_satisfiability();
 private:
     void internalize_inequality(term_t t, sat::Literal l);
     void internalize_polynomial(term_t t);
@@ -180,6 +184,43 @@ void Facade::Impl::declare_atom(term_t const t, sat::Literal const l) {
         TODO;
     }
     SHOULD_BE_UNREACHABLE;
+}
+
+void Facade::Impl::activate_literal(sat::Literal const l) {
+    auto const & [handle, bound] = bounds_mapper.get_bound_for(l);
+    if (bound.is_lower()) {
+        if (bound.is_strict()) { simplex.add_strict_lower_bound(handle, bound.value); }
+        else { simplex.add_nonstrict_lower_bound(handle, bound.value); }
+    } else {
+        if (bound.is_strict()) { simplex.add_strict_upper_bound(handle, bound.value); }
+        else { simplex.add_nonstrict_upper_bound(handle, bound.value); }
+    }
+}
+
+void Facade::Impl::make_checkpoint() {
+    simplex.make_checkpoint();
+}
+
+void Facade::Impl::backtrack_to_last_checkpoint() {
+    simplex.back_track_to_last_checkpoint();
+}
+
+namespace {
+    Result convert(Simplex::Result const res) {
+        switch (res) {
+            case Simplex::Result::SATISFIABLE:
+                return Result::SAT;
+            case Simplex::Result::UNSATISFIABLE:
+                return Result::UNSAT;
+            case Simplex::Result::UNKNOWN:
+                return Result::UNKNOWN;
+        }
+        std::unreachable();
+    }
+} // namespace
+
+Result Facade::Impl::check_satisfiability() {
+    return convert(simplex.check_satisfiability());
 }
 
 void Facade::Impl::internalize_inequality(term_t const t, sat::Literal const l) {
@@ -254,5 +295,21 @@ Facade::~Facade() = default;
 
 void Facade::declare_atom(term_t const t, sat::Literal const l) {
     pimpl->declare_atom(t, l);
+}
+
+void Facade::activate_literal(sat::Literal const l) {
+    pimpl->activate_literal(l);
+}
+
+void Facade::make_checkpoint() {
+    pimpl->make_checkpoint();
+}
+
+void Facade::backtrack_to_last_checkpoint() {
+    pimpl->make_checkpoint();
+}
+
+Result Facade::check_satisfiability() {
+    return pimpl->check_satisfiability();
 }
 } // namespace

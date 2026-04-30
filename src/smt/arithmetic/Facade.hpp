@@ -2,6 +2,7 @@
 #define SAMET_FACADE_HPP
 
 #include <sat/Types.hpp>
+#include <smt/Result.hpp>
 #include <terms/TermTypes.hpp>
 #include <terms/TermManager.hpp>
 
@@ -13,6 +14,10 @@ public:
     Facade(terms::TermManager &);
     ~Facade();
     void declare_atom(terms::term_t t, sat::Literal l);
+    void activate_literal(sat::Literal l);
+    void make_checkpoint();
+    void backtrack_to_last_checkpoint();
+    Result check_satisfiability();
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl;
