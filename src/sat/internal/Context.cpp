@@ -215,7 +215,9 @@ Context::NextAction Context::process_external_clause(Clause clause) {
         dec_lev_t const max_decision_level = std::ranges::max(
             clause | std::views::transform([this](Literal const lit) { return implication_graph.decision_level(lit.var()); })
         );
-        backtrack(max_decision_level);
+        if (max_decision_level < current_decision_level()) {
+            backtrack(max_decision_level);
+        }
 
         auto const ref = allocate_clause(std::move(clause));
         // TODO: attach this clause as well or not?
@@ -283,8 +285,12 @@ Result Context::process_conflict(Conflict conflict) {
 }
 
 void Context::backtrack(dec_lev_t const level) {
-    assert(level <= trail.current_decision_level()); // TODO: Check if this is really true
-    trail.backtrack(level, [this](Literal lit) {
+    VERIFY(level <= trail.current_decision_level());
+    if (level == trail.current_decision_level()) {
+        VERIFY(level == 0);
+        return;
+    }
+    trail.backtrack(level, [this](Literal const lit) {
         assignment.unset(lit);
     });
     external_propagator_proxy.notify_backtrack(level);

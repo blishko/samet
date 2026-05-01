@@ -3,6 +3,8 @@
 
 #include <sat/Types.hpp>
 
+#include <utils/Macros.hpp>
+
 namespace samet::sat::internal {
 class Trail {
 public:
@@ -22,7 +24,7 @@ private:
 };
 
 template<typename Callback> void Trail::backtrack(dec_lev_t level, Callback callback) {
-    assert(decision_levels.size() >= level);
+    VERIFY(decision_levels.size() > level);
     auto new_trail_size = decision_levels[level];
     auto decision_levels_to_pop = decision_levels.size() - level;
     for (std::size_t i = 0u; i < decision_levels_to_pop; ++i) { decision_levels.pop_back(); }
