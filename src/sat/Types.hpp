@@ -16,6 +16,9 @@ struct Variable {
     index_t index;
 };
 
+inline auto operator<=>(Variable const v1, Variable const v2) { return v1.index <=> v2.index; }
+inline bool operator==(Variable const v1, Variable const v2) { return v1.index == v2.index; }
+
 class Literal {
 public:
     Literal(Variable const v, Sign const sign) {
@@ -69,5 +72,9 @@ enum class Result { SAT, UNSAT, UNKNOWN, ERROR };
 
 template<> struct std::hash<samet::sat::Literal> {
     size_t operator()(samet::sat::Literal const l) const noexcept { return std::hash<samet::sat::index_t>()(l.index()); }
+};
+
+template<> struct std::hash<samet::sat::Variable> {
+    size_t operator()(samet::sat::Variable const v) const noexcept { return std::hash<samet::sat::index_t>()(v.index); }
 };
 #endif //TYPES_HPP
