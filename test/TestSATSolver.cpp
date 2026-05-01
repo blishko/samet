@@ -84,7 +84,7 @@ TEST(SAT_PigeonHole_ElevenPigeons_TenHoles) {
     ASSERT_EQ(res, Result::UNSAT);
 }
 
-TEST(Test_PigeonHole_ElevenPigeons_ElevenHoles) {
+TEST(SAT_PigeonHole_ElevenPigeons_ElevenHoles) {
     auto const res = solve_pigeon_hole(Pigeons{11}, Holes{11});
     ASSERT_EQ(res, Result::SAT);
 }
@@ -109,7 +109,7 @@ std::vector<Clause> from_dimacs(std::vector<std::vector<int>> const & dimacs_cla
     return clauses;
 }
 
-TEST(Test_ExternalPropagator_CountDecisions) {
+TEST(SAT_ExternalPropagator_CountDecisions) {
 struct DecisionCountingPropagator : public ExternalPropagator {
     void notify_new_decision_level() override {
         ++decisions_made;
@@ -124,7 +124,7 @@ struct DecisionCountingPropagator : public ExternalPropagator {
     EXPECT_TRUE(propagator.decisions_made > 0);
 }
 
-TEST(Test_ExternalPropagator_ForbidPositiveSoliutions) {
+TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
     struct ForbiddingPropagator : public ExternalPropagator {
         bool cb_check_found_model(const std::vector<Literal> & model) override {
             for (Literal lit : model) {
