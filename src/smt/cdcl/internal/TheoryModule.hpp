@@ -20,6 +20,8 @@ public:
     void make_checkpoint();
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
+    PartialConflictCheckResult partial_satisfiability_check();
+
 
 
 private:

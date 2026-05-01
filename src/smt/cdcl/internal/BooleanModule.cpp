@@ -52,4 +52,8 @@ Result BooleanModule::check_sat() {
     return as_smt_result(res);
 }
 
+void BooleanModule::set_sat_hook(sat::ExternalPropagator * hook) {
+    solver.connect_external_propagator(hook);
+}
+
 } // namespace

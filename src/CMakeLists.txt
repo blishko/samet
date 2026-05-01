@@ -16,6 +16,7 @@ target_sources(libsamet
         smt/arithmetic/Tableau.cpp
         smt/cdcl/CDCL.cpp
         smt/cdcl/internal/BooleanModule.cpp
+        smt/cdcl/internal/Bridge.cpp
         smt/cdcl/internal/Core.cpp
         smt/cdcl/internal/Internalizer.cpp
         smt/cdcl/internal/TheoryModule.cpp

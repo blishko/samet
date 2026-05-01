@@ -1,6 +1,7 @@
 #ifndef SAMET_BOOLEANMODULE_HPP
 #define SAMET_BOOLEANMODULE_HPP
 
+#include <sat/ExternalPropagator.hpp>
 #include <sat/Types.hpp>
 #include <sat/Solver.hpp>
 #include <smt/Result.hpp>
@@ -14,6 +15,8 @@ public:
     sat::Literal get_sat_literal(terms::term_t);
 
     Result check_sat();
+
+    void set_sat_hook(sat::ExternalPropagator *);
 private:
     std::unordered_map<terms::term_t, sat::Variable> term_to_sat_var;
     std::vector<sat::Clause> clauses;

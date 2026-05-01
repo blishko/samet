@@ -6,6 +6,8 @@
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <unordered_set>
+
 namespace samet::smt::cdcl::internal {
 
 using namespace terms;
@@ -17,10 +19,12 @@ struct TheoryModule::Impl {
     void make_checkpoint();
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
+    PartialConflictCheckResult partial_satisfiability_check();
 private:
     TermManager & tm;
     std::vector<term_t> variables;
     std::unique_ptr<arithmetic::Facade> arithmetic_solver;
+    std::unordered_set<sat::Variable> declared;
 };
 
 void TheoryModule::Impl::new_variable(term_t const t) {
@@ -29,18 +33,21 @@ void TheoryModule::Impl::new_variable(term_t const t) {
 }
 
 void TheoryModule::Impl::declare_atom(term_t const t, sat::Literal const l) {
+    VERIFY(not declared.contains(l.var()));
     switch (tm.get_kind(t)) {
         case Kind::ARITH_GE_ATOM:
         case Kind::ARITH_EQ_ATOM:
         case Kind::ARITH_BINARY_EQ_ATOM:
             arithmetic_solver->declare_atom(t, l);
-            return;
+            break;
         default:
             TODO;
     }
+    declared.insert(l.var());
 }
 
 void TheoryModule::Impl::assert_literal(sat::Literal const l) {
+    if (not declared.contains(l.var())) { return; }
     arithmetic_solver->activate_literal(l);
 }
 
@@ -54,6 +61,10 @@ void TheoryModule::Impl::backtrack_to_last_checkpoint() {
 
 Result TheoryModule::Impl::check_satisfiability() {
     return arithmetic_solver->check_satisfiability();
+}
+
+PartialConflictCheckResult TheoryModule::Impl::partial_satisfiability_check() {
+    return arithmetic_solver->partial_satisfiability_check();
 }
 
 TheoryModule::TheoryModule(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
@@ -82,6 +93,10 @@ void TheoryModule::backtrack_to_last_checkpoint() {
 
 Result TheoryModule::check_satisfiability() {
     return pimpl->check_satisfiability();
+}
+
+PartialConflictCheckResult TheoryModule::partial_satisfiability_check() {
+    return pimpl->partial_satisfiability_check();
 }
 
 } // namespace

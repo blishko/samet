@@ -2,6 +2,7 @@
 #define SAMET_CORE_HPP
 
 #include "BooleanModule.hpp"
+#include "Bridge.hpp"
 #include "Internalizer.hpp"
 #include "TheoryModule.hpp"
 
@@ -24,8 +25,10 @@ public:
       internalizer_adapter(*this),
       internalizer(std::make_unique<Internalizer>(tm, internalizer_adapter)),
       boolean_module(std::make_unique<BooleanModule>()),
-      theory_module(std::make_unique<TheoryModule>(tm))
-    {}
+      theory_module(std::make_unique<TheoryModule>(tm)),
+      bridge(std::make_unique<Bridge>(*theory_module)) {
+        boolean_module->set_sat_hook(bridge.get());
+    }
 
     Result check_sat(std::vector<terms::term_t> const & formulae);
 private:
@@ -49,6 +52,7 @@ private:
     std::unique_ptr<Internalizer> internalizer;
     std::unique_ptr<BooleanModule> boolean_module;
     std::unique_ptr<TheoryModule> theory_module;
+    std::unique_ptr<Bridge> bridge;
 };
 } // namespace
 

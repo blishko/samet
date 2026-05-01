@@ -161,6 +161,7 @@ public:
     void make_checkpoint();
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
+    PartialConflictCheckResult partial_satisfiability_check();
 private:
     void internalize_inequality(term_t t, sat::Literal l);
     void internalize_polynomial(term_t t);
@@ -221,6 +222,18 @@ namespace {
 
 Result Facade::Impl::check_satisfiability() {
     return convert(simplex.check_satisfiability());
+}
+
+PartialConflictCheckResult Facade::Impl::partial_satisfiability_check() {
+    switch (simplex.check_satisfiability()) {
+        case Simplex::Result::SATISFIABLE:
+                return PartialConflictCheckResult::CONFLICT_NOT_FOUND;
+        case Simplex::Result::UNSATISFIABLE:
+            return PartialConflictCheckResult::CONFLICT_FOUND;
+        case Simplex::Result::UNKNOWN:
+            return PartialConflictCheckResult::CONFLICT_NOT_FOUND;
+    }
+    std::unreachable();
 }
 
 void Facade::Impl::internalize_inequality(term_t const t, sat::Literal const l) {
@@ -311,5 +324,9 @@ void Facade::backtrack_to_last_checkpoint() {
 
 Result Facade::check_satisfiability() {
     return pimpl->check_satisfiability();
+}
+
+PartialConflictCheckResult Facade::partial_satisfiability_check() {
+    return pimpl->partial_satisfiability_check();
 }
 } // namespace
