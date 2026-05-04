@@ -5,8 +5,10 @@
 #include "Tableau.hpp"
 
 #include <utils/Todo.hpp>
+#include <utils/Tracing.hpp>
 
 #include <algorithm>
+#include <format>
 #include <optional>
 #include <set>
 #include <variant>
@@ -248,16 +250,21 @@ private:
 Handle Simplex::Impl::declare_var() {
     bounds_tracking.notify_new_var();
     assignment.notify_new_var();
-    return tableau.declare_var();
+    auto const h = tableau.declare_var();
+    TRACE("simplex", std::format("Declaring handle {} for variable", h.id()));
+    return h;
 }
 
 Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
     bounds_tracking.notify_new_var();
     assignment.notify_new_var();
-    return tableau.declare_polynomial(std::make_unique<Polynomial<Handle>>(std::move(poly)));
+    auto const h = tableau.declare_polynomial(std::make_unique<Polynomial<Handle>>(std::move(poly)));
+    TRACE("simplex", std::format("Declaring handle {} for polynomial", h.id()));
+    return h;
 }
 
 bool Simplex::Impl::add_bound(Handle const h, Bound b) {
+    TRACE("simplex", std::format("Adding bound h{} {}", h.id(), b));
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
     if (auto * conflict = std::get_if<Conflict>(&res)) {
         maybeConflict = std::move(*conflict);
@@ -288,6 +295,7 @@ Conflict Simplex::Impl::get_conflict() {
 }
 
 void Simplex::Impl::make_checkpoint() {
+    TRACE("simplex", "Checkpoint!");
     // TODO: Always enforce these requirements
     assert(not maybeConflict);
     assert(broken_vars.empty());
@@ -296,6 +304,7 @@ void Simplex::Impl::make_checkpoint() {
 }
 
 void Simplex::Impl::backtrack_to_last_checkpoint() {
+    TRACE("simplex", "Backtracking!");
     maybeConflict = std::nullopt;
     broken_vars.clear();
     assignment.restore_checkpoint();
