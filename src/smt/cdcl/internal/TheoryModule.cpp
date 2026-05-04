@@ -13,7 +13,7 @@ namespace samet::smt::cdcl::internal {
 using namespace terms;
 struct TheoryModule::Impl {
     explicit Impl(TermManager & tm) : tm(tm), arithmetic_solver(std::make_unique<arithmetic::Facade>(tm)) {}
-    void declare_atom(term_t, sat::Literal);
+    void declare_atom(term_t, sat::Variable);
     void new_variable(term_t);
     void assert_literal(sat::Literal);
     void make_checkpoint();
@@ -32,18 +32,19 @@ void TheoryModule::Impl::new_variable(term_t const t) {
     variables.push_back(t);
 }
 
-void TheoryModule::Impl::declare_atom(term_t const t, sat::Literal const l) {
-    VERIFY(not declared.contains(l.var()));
+void TheoryModule::Impl::declare_atom(term_t const t, sat::Variable const v) {
+    VERIFY(not is_negated(t));
+    VERIFY(not declared.contains(v));
     switch (tm.get_kind(t)) {
         case Kind::ARITH_GE_ATOM:
         case Kind::ARITH_EQ_ATOM:
         case Kind::ARITH_BINARY_EQ_ATOM:
-            arithmetic_solver->declare_atom(t, l);
+            arithmetic_solver->declare_atom(t, v);
             break;
         default:
             TODO;
     }
-    declared.insert(l.var());
+    declared.insert(v);
 }
 
 void TheoryModule::Impl::assert_literal(sat::Literal const l) {
@@ -71,8 +72,9 @@ TheoryModule::TheoryModule(TermManager & tm) : pimpl(std::make_unique<Impl>(tm))
 
 TheoryModule::~TheoryModule() = default;
 
-void TheoryModule::declare_atom(terms::term_t t, sat::Literal l) {
-    pimpl->declare_atom(t, l);
+void TheoryModule::declare_atom(terms::term_t const t, sat::Variable const v) {
+    VERIFY(not is_negated(t));
+    pimpl->declare_atom(t, v);
 }
 
 void TheoryModule::new_variable(terms::term_t t) {

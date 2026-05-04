@@ -17,17 +17,18 @@ using namespace terms;
 namespace {
 class Mapper {
 public:
-    void new_entry(term_t, sat::Literal);
+    void new_entry(term_t, sat::Variable);
 private:
-    std::unordered_map<term_t, sat::Literal> term2lit;
-    std::unordered_map<sat::Literal, term_t> lit2term;
+    std::unordered_map<term_t, sat::Variable> term2var;
+    std::unordered_map<sat::Variable, term_t> var2term;
 };
 
-void Mapper::new_entry(term_t t, sat::Literal l) {
-    VERIFY(not term2lit.contains(t));
-    VERIFY(not lit2term.contains(l));
-    term2lit.insert({t,l});
-    lit2term.insert({l,t});
+void Mapper::new_entry(term_t t, sat::Variable v) {
+    VERIFY(not is_negated(t));
+    VERIFY(not term2var.contains(t));
+    VERIFY(not var2term.contains(v));
+    term2var.insert({t,v});
+    var2term.insert({v,t});
 }
 
 class HandleMapper {
@@ -156,14 +157,14 @@ BoundStrictness other_for(BoundStrictness const b) {
 struct Facade::Impl {
 public:
     explicit Impl(TermManager & tm) : tm(tm) {}
-    void declare_atom(term_t t, sat::Literal l);
+    void declare_atom(term_t t, sat::Variable l);
     void activate_literal(sat::Literal l);
     void make_checkpoint();
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
 private:
-    void internalize_inequality(term_t t, sat::Literal l);
+    void internalize_inequality(term_t t, sat::Variable v);
     void internalize_polynomial(term_t t);
     TermManager & tm;
     Mapper mapper;
@@ -172,10 +173,11 @@ private:
     Simplex simplex;
 };
 
-void Facade::Impl::declare_atom(term_t const t, sat::Literal const l) {
-    mapper.new_entry(t,l);
+void Facade::Impl::declare_atom(term_t const t, sat::Variable const v) {
+    VERIFY(not is_negated(t));
+    mapper.new_entry(t,v);
     if (tm.get_kind(t) == Kind::ARITH_GE_ATOM) {
-        internalize_inequality(t, l);
+        internalize_inequality(t, v);
         return;
     }
     if (tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM) {
@@ -236,7 +238,7 @@ PartialConflictCheckResult Facade::Impl::partial_satisfiability_check() {
     std::unreachable();
 }
 
-void Facade::Impl::internalize_inequality(term_t const t, sat::Literal const l) {
+void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v) {
     assert(tm.get_kind(t) == Kind::ARITH_GE_ATOM);
     auto const args = tm.get_args(t);
     assert(args.size() == 1);
@@ -244,19 +246,19 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Literal const l) 
     // std::println("{}", TermRef{tm, full_poly}.pp());
     auto [poly, constant] = separate_constant(tm, full_poly);
     auto const polyRef = TermRef{tm, poly};
-    auto rhs = -constant;
     bool const poly_is_negative = is_negative(polyRef);
     term_t const lhs = poly_is_negative ? negated(polyRef) : poly;
+    auto rhs = poly_is_negative ? constant : -constant;
     auto const boundType = poly_is_negative ? BoundType::UPPER : BoundType::LOWER;
-    auto const strictness = poly_is_negative ? BoundStrictness::STRICT : BoundStrictness::NONSTRICT;
 
     if (not handle_mapper.contains(lhs)) {
         internalize_polynomial(lhs);
     }
     Handle const h = handle_mapper.get_handle_for(lhs);
     assert(tm.get_type(full_poly) == type_t::real_type());
-    bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = strictness, .value = rhs}});
-    bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = other_for(strictness), .value = rhs}});
+    sat::Literal const l = sat::Literal{v, sat::Sign::POSITIVE};
+    bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = BoundStrictness::NONSTRICT, .value = rhs}});
+    bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = BoundStrictness::STRICT, .value = rhs}});
 }
 
 void Facade::Impl::internalize_polynomial(term_t const t) {
@@ -306,8 +308,8 @@ void Facade::Impl::internalize_polynomial(term_t const t) {
 Facade::Facade(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 Facade::~Facade() = default;
 
-void Facade::declare_atom(term_t const t, sat::Literal const l) {
-    pimpl->declare_atom(t, l);
+void Facade::declare_atom(term_t const t, sat::Variable const v) {
+    pimpl->declare_atom(t, v);
 }
 
 void Facade::activate_literal(sat::Literal const l) {

@@ -13,7 +13,7 @@ class Facade {
 public:
     Facade(terms::TermManager &);
     ~Facade();
-    void declare_atom(terms::term_t t, sat::Literal l);
+    void declare_atom(terms::term_t t, sat::Variable l);
     void activate_literal(sat::Literal l);
     void make_checkpoint();
     void backtrack_to_last_checkpoint();

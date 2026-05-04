@@ -1,5 +1,6 @@
 #include "Core.hpp"
 
+#include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
 namespace samet::smt::cdcl::internal {
@@ -19,7 +20,9 @@ void Core::InternalizerAdapter::assert_clause(sat::Clause const & clause) {
 sat::Literal Core::InternalizerAdapter::notify_new_theory_atom(term_t const t) {
     assert(core.tm.has_bool_type(t));
     auto const lit = core.boolean_module->new_bool_term(t);
-    core.theory_module->declare_atom(t, lit);
+    term_t const pt = terms::positive_term(t);
+    VERIFY((t == pt) == (not lit.is_negated()));
+    core.theory_module->declare_atom(pt, lit.var());
     return lit;
 }
 

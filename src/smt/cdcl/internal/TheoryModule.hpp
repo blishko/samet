@@ -13,7 +13,7 @@ class TheoryModule {
 public:
     explicit TheoryModule(terms::TermManager & tm);
     ~TheoryModule();
-    void declare_atom(terms::term_t, sat::Literal);
+    void declare_atom(terms::term_t, sat::Variable);
     void new_variable(terms::term_t);
 
     void assert_literal(sat::Literal);
