@@ -321,7 +321,7 @@ void Facade::make_checkpoint() {
 }
 
 void Facade::backtrack_to_last_checkpoint() {
-    pimpl->make_checkpoint();
+    pimpl->backtrack_to_last_checkpoint();
 }
 
 Result Facade::check_satisfiability() {
