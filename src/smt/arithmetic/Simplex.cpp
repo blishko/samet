@@ -4,6 +4,7 @@
 #include "Delta.hpp"
 #include "Tableau.hpp"
 
+#include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 #include <utils/Tracing.hpp>
 
@@ -38,16 +39,13 @@ bool in_conflict(Bound const & lower, Bound const & upper) {
     return cmp > 0 or (cmp == 0 and (lower.is_strict() or upper.is_strict()));
 }
 
-struct Conflict {
-    std::vector<OwnedBound> participants;
-};
-
 struct OK {
     enum class Reason : char {IGNORED_BECAUSE_STRONGER_EXISTS, INSERTED} const reason;
 };
 
 class BoundsTracking {
 public:
+    using Conflict = Simplex::Conflict;
     using InsertionResult = std::variant<Conflict, OK>;
     void notify_new_var();
     InsertionResult try_add_bound(Handle h, Bound b);
@@ -290,8 +288,9 @@ void Simplex::Impl::move_var_to_bound(Handle const var, Bound const & bound) {
     change_value_by(var, as_delta(bound) - get_value(var));
 }
 
-Conflict Simplex::Impl::get_conflict() {
-    TODO;
+Simplex::Conflict Simplex::Impl::get_conflict() {
+    VERIFY(maybeConflict.has_value());
+    return *maybeConflict;
 }
 
 void Simplex::Impl::make_checkpoint() {
@@ -502,5 +501,9 @@ void Simplex::make_checkpoint() { return impl->make_checkpoint(); }
 void Simplex::back_track_to_last_checkpoint() { return impl->backtrack_to_last_checkpoint(); }
 
 Simplex::Result Simplex::check_satisfiability() { return impl->check_satisfiability(); }
+
+Simplex::Conflict Simplex::get_conflict() {
+    return impl->get_conflict();
+}
 
 } //namespace

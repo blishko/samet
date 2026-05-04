@@ -23,10 +23,19 @@ struct Bound {
     [[nodiscard]] bool is_lower() const { return type == BoundType::LOWER; }
 };
 
+inline bool operator==(Bound const & b1, Bound const & b2) {
+    return b1.type == b2.type and b1.strictness == b2.strictness and b1.value == b2.value;
+}
+
 struct OwnedBound {
     Handle handle;
     Bound b;
 };
+
+inline bool operator==(OwnedBound b1, OwnedBound b2) {
+    return b1.handle == b2.handle and b1.b == b2.b;
+}
+
 } // namespace samet::smt::arithmetic
 
 template <>

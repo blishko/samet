@@ -57,6 +57,7 @@ class BoundsMapper {
 public:
     void add_bound_for(sat::Literal, OwnedBound);
     OwnedBound const & get_bound_for(sat::Literal l);
+    sat::Literal get_literal_for(OwnedBound const &);
 private:
     std::unordered_map<sat::Literal, OwnedBound> bounds;
 };
@@ -69,6 +70,14 @@ void BoundsMapper::add_bound_for(sat::Literal const l, OwnedBound b) {
 OwnedBound const & BoundsMapper::get_bound_for(sat::Literal const l) {
     VERIFY(bounds.contains(l));
     return bounds.at(l);
+}
+
+sat::Literal BoundsMapper::get_literal_for(OwnedBound const & bound) {
+    auto const it = std::find_if(bounds.begin(), bounds.end(), [&](auto const & entry) {
+        return entry.second == bound;
+    });
+    VERIFY(it != bounds.end());
+    return it->first;
 }
 
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
@@ -163,6 +172,7 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
+    std::vector<sat::Literal> get_conflict();
 private:
     void internalize_inequality(term_t t, sat::Variable v);
     void internalize_polynomial(term_t t);
@@ -305,6 +315,15 @@ void Facade::Impl::internalize_polynomial(term_t const t) {
     }
 }
 
+std::vector<sat::Literal> Facade::Impl::get_conflict() {
+    const auto [conflict_bounds] = simplex.get_conflict();
+    std::vector<sat::Literal> conflict;
+    std::ranges::transform(conflict_bounds, std::back_inserter(conflict), [&](OwnedBound const & b) {
+        return bounds_mapper.get_literal_for(b);
+    });
+    return conflict;
+}
+
 Facade::Facade(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 Facade::~Facade() = default;
 
@@ -330,5 +349,9 @@ Result Facade::check_satisfiability() {
 
 PartialConflictCheckResult Facade::partial_satisfiability_check() {
     return pimpl->partial_satisfiability_check();
+}
+
+std::vector<sat::Literal> Facade::get_conflict() {
+    return pimpl->get_conflict();
 }
 } // namespace

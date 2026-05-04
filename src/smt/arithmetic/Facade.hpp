@@ -19,6 +19,7 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
+    std::vector<sat::Literal> get_conflict();
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl;

@@ -1,6 +1,7 @@
 #ifndef SAMET_SIMPLEX_HPP
 #define SAMET_SIMPLEX_HPP
 
+#include "Bound.hpp"
 #include "Handle.hpp"
 #include "Polynomial.hpp"
 
@@ -12,6 +13,9 @@
 namespace samet::smt::arithmetic {
 class Simplex {
 public:
+    struct Conflict {
+        std::vector<OwnedBound> participants;
+    };
     enum class Result {UNKNOWN, SATISFIABLE, UNSATISFIABLE};
     Simplex();
     ~Simplex();
@@ -31,6 +35,7 @@ public:
     void make_checkpoint();
     void back_track_to_last_checkpoint();
     Result check_satisfiability();
+    Conflict get_conflict();
 private:
     struct Impl;
     std::unique_ptr<Impl> impl;

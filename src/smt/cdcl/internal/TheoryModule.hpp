@@ -21,6 +21,8 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
+    using Conflict = std::vector<sat::Literal>;
+    Conflict get_conflict();
 
 
 

@@ -66,12 +66,15 @@ bool Bridge::cb_has_external_clause() {
             case PartialConflictCheckResult::CONFLICT_NOT_FOUND:
                 return false;
             case PartialConflictCheckResult::CONFLICT_FOUND: {
-                TODO; // prepare theory clause
+                auto conflict = theory_module.get_conflict();
+                std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
+                theory_clauses.emplace_back(std::move(conflict));
+                return true;
             }
         }
         std::unreachable();
     }
-    return not theory_clauses.empty();
+    return false;
 }
 std::vector<sat::Literal> Bridge::cb_add_external_clause() {
     VERIFY(not theory_clauses.empty());

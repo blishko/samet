@@ -20,6 +20,7 @@ struct TheoryModule::Impl {
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
+    TheoryModule::Conflict get_conflict();
 private:
     TermManager & tm;
     std::vector<term_t> variables;
@@ -68,6 +69,10 @@ PartialConflictCheckResult TheoryModule::Impl::partial_satisfiability_check() {
     return arithmetic_solver->partial_satisfiability_check();
 }
 
+TheoryModule::Conflict TheoryModule::Impl::get_conflict() {
+    return arithmetic_solver->get_conflict();
+}
+
 TheoryModule::TheoryModule(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 
 TheoryModule::~TheoryModule() = default;
@@ -99,6 +104,10 @@ Result TheoryModule::check_satisfiability() {
 
 PartialConflictCheckResult TheoryModule::partial_satisfiability_check() {
     return pimpl->partial_satisfiability_check();
+}
+
+TheoryModule::Conflict TheoryModule::get_conflict() {
+    return pimpl->get_conflict();
 }
 
 } // namespace
