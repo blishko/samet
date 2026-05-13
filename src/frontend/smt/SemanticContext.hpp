@@ -1,0 +1,156 @@
+#ifndef SAMET_PARSERCONTEXT_HPP
+#define SAMET_PARSERCONTEXT_HPP
+
+#include <terms/TermManager.hpp>
+
+#include <string>
+#include <vector>
+
+namespace samet::frontend::smt {
+
+struct SortedVar
+{
+    std::string var_name;
+    terms::type_t type;
+};
+
+class LetBinder {
+    terms::term_t current_value;
+    std::vector<terms::term_t> shadowed_values;
+public:
+    explicit LetBinder(terms::term_t const t) : current_value(t) {}
+    LetBinder(LetBinder const &) = delete;
+    LetBinder & operator=(LetBinder const &) = delete;
+    LetBinder(LetBinder &&) = default;
+    LetBinder & operator=(LetBinder &&) = default;
+    terms::term_t get_value() const { return current_value; }
+    bool has_shadow_value() const { return not shadowed_values.empty(); }
+    void restore_shadowed_value() { current_value = shadowed_values.back(); shadowed_values.pop_back(); }
+    void add_value(terms::term_t const val) {
+        shadowed_values.push_back(current_value);
+        current_value = val;
+    }
+};
+
+class LetRecords {
+public:
+    std::optional<terms::term_t> get(std::string const & let_symbol) const {
+        auto const it = let_binders.find(let_symbol);
+        if (it != let_binders.end()) {
+            return it->second.get_value();
+        }
+        return std::nullopt;
+    }
+    void push_frame() { frame_limits.push_back(known_binders.size()); }
+
+    void pop_frame() {
+        auto const limit = frame_limits.back();
+        frame_limits.pop_back();
+        while (known_binders.size() > limit) {
+            std::string binder = std::move(known_binders.back());
+            known_binders.pop_back();
+            assert(this->has(binder));
+            auto & values = let_binders.at(binder);
+            if (values.has_shadow_value()) {
+                values.restore_shadowed_value();
+            } else {
+                let_binders.erase(binder);
+            }
+        }
+    }
+
+    void add_binding(std::string name, terms::term_t const term) {
+        if (not this->has(name)) {
+            let_binders.insert({name, LetBinder(term)});
+        } else {
+            let_binders.at(name).add_value(term);
+        }
+        known_binders.push_back(std::move(name));
+    }
+private:
+    std::unordered_map<std::string, LetBinder> let_binders;
+    std::vector<std::string> known_binders;
+    std::vector<std::size_t> frame_limits;
+
+    bool has(std::string const & name) const { return let_binders.contains(name); }
+};
+
+struct TypedSymbol
+{
+    std::string symbol_name;
+    terms::type_t type;
+};
+
+struct FunctionDeclaration {
+    std::string name;
+
+    std::vector<terms::type_t> argument_types;
+
+    terms::type_t return_type;
+
+    terms::term_t symbol_term;
+};
+
+class FunctionTable {
+public:
+    [[nodiscard]]
+    bool contains(std::string const &) const;
+
+    void insert(FunctionDeclaration declaration);
+
+    [[nodiscard]]
+    FunctionDeclaration const & get(std::string const &) const;
+
+private:
+    std::unordered_map<std::string, FunctionDeclaration> functions;
+};
+
+
+class SortTable {
+public:
+    [[nodiscard]]
+    terms::type_t resolve(std::string const&) const;
+
+     void insert(std::string name, terms::type_t type);
+private:
+    std::unordered_map<std::string, terms::type_t> sorts;
+};
+using let_bindings_t = std::vector<std::pair<std::string, terms::term_t>>;
+
+class SemanticContext {
+public:
+    explicit SemanticContext(terms::TermManager & term_manager) : term_manager(term_manager) {}
+
+    void add_let_bindings(let_bindings_t&& bindings);
+    void pop_let_bindings();
+
+    terms::term_t resolve_term(std::string const& name, std::vector<terms::term_t> && args);
+
+    terms::term_t get_term_for_symbol(std::string const& symbol);
+
+    terms::type_t get_type_for_symbol(std::string const& symbol);
+
+    void declare_uninterpreted_function(std::string const & name, std::vector<terms::type_t> && arg_sorts, terms::type_t ret_type);
+
+    terms::term_t mk_numeral(std::string const& numeric_string);
+    terms::term_t mk_decimal(std::string const& decimal_string);
+
+    void push_binding_scope();
+    void pop_binding_scope();
+
+    std::vector<terms::term_t> bind_vars(std::span<TypedSymbol> sorted_vars);
+
+    void store_defined_fun(std::string const& name, terms::term_t definition, std::vector<terms::term_t> && formal_args, terms::type_t ret_sort);
+
+
+private:
+    LetRecords let_records;
+    terms::TermManager & term_manager;
+    SortTable sort_table;
+    FunctionTable function_table;
+
+    terms::term_t resolve_defined_function(std::string const& name, std::span<terms::term_t> args);
+};
+} // namespace samet::frontend::smt
+
+#endif //SAMET_PARSERCONTEXT_HPP

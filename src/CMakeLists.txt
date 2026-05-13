@@ -1,6 +1,10 @@
 add_library(libsamet)
 target_sources(libsamet
     PRIVATE
+        frontend/smt/Interpreter.cpp
+        frontend/smt/Lexer.cpp
+        frontend/smt/SemanticContext.cpp
+        frontend/smt/TermParser.cpp
         numbers/Integers.cpp
         numbers/LargeIntegerRef.cpp
         numbers/LargeIntegers.cpp
@@ -28,3 +32,6 @@ target_sources(libsamet
         utils/Tracing.cpp
     )
 target_include_directories(libsamet PUBLIC "${PROJECT_SOURCE_DIR}/src")
+
+add_executable(samet cli/SMTSolver.cpp)
+target_link_libraries(samet libsamet)

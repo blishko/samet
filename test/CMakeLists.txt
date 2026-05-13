@@ -5,7 +5,10 @@ add_executable(test_runner main.cpp
         TestSATSolver.cpp
         TestSimplex.cpp
         TestTerms.cpp
+        frontend/TestSMTLIBParser.cpp
+        frontend/TestSMTLIBLexer.cpp
 )
 target_include_directories(test_runner PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_include_directories(test_runner PUBLIC "${CMAKE_SOURCE_DIR}/test")
 target_link_libraries(test_runner libsamet)
 add_test(NAME Tests COMMAND test_runner)

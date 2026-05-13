@@ -1,0 +1,130 @@
+#include <frontend/smt/Interpreter.hpp>
+
+#include "utils/Macros.hpp"
+
+#include <frontend/smt/SemanticContext.hpp>
+#include <frontend/smt/TermParser.hpp>
+#include <frontend/smt/TokenStream.hpp>
+
+#include <smt/cdcl/CDCL.hpp>
+#include <terms/TermManager.hpp>
+#include <utils/Todo.hpp>
+
+#include <fstream>
+#include <iostream>
+
+namespace samet::frontend::smt {
+
+namespace {
+class Session {
+public:
+    Session(std::istream & input, std::ostream & output)
+        : input(input), output(output), term_manager(), token_stream(Lexer(input)), semantic_context(term_manager),
+          term_parser(token_stream, semantic_context) {}
+    void execute();
+private:
+    bool execute_command();
+
+    void handle_set_logic();
+    void handle_declare_fun();
+    void handle_assert();
+    void handle_check_sat();
+
+    void print(samet::smt::Result) const;
+
+    std::istream & input;
+    std::ostream & output;
+    terms::TermManager term_manager;
+    TokenStream token_stream;
+    SemanticContext semantic_context;
+    TermParser term_parser;
+    std::vector<terms::term_t> assertions;
+};
+
+void Session::execute() {
+    while (execute_command()) {/* empty */}
+}
+
+bool Session::execute_command() {
+    Token const & token = token_stream.peek();
+    if (token.kind == TokenKind::End) { return false; }
+    token_stream.expect(TokenKind::LParen);
+    Token command = token_stream.expect(TokenKind::Symbol);
+    if (command.text == "assert") {
+        handle_assert();
+    } else if (command.text == "exit") {
+        token_stream.expect(TokenKind::RParen);
+        return false;
+    } else if (command.text == "check-sat") {
+        handle_check_sat();
+    } else if (command.text == "declare-fun") {
+        handle_declare_fun();
+    } else if (command.text == "set-logic") {
+        handle_set_logic();
+    } else {
+        TODO;
+    }
+    token_stream.expect(TokenKind::RParen);
+    return true;
+}
+
+void Session::handle_declare_fun() {
+    Token symbol_name = token_stream.expect(TokenKind::Symbol);
+    auto arg_types = term_parser.parse_sort_list();
+    auto const return_type = term_parser.parse_sort();
+    semantic_context.declare_uninterpreted_function(std::move(symbol_name.text), std::move(arg_types), return_type);
+}
+
+void Session::handle_assert() {
+    terms::term_t const fla = term_parser.parse_term();
+    assertions.push_back(fla);
+}
+
+void Session::handle_check_sat() {
+    samet::smt::cdcl::CDCL solver(term_manager);
+    auto answer = solver.check_sat(assertions);
+    print(answer);
+}
+
+void Session::handle_set_logic() {
+    Token const logic_name = token_stream.expect(TokenKind::Symbol);
+    if (logic_name.text == "QF_LRA") {
+        // OK
+    } else {
+        TODO;
+    }
+}
+
+void Session::print(samet::smt::Result result) const {
+    auto const answer_string = [result](){
+        switch (result) {
+            case samet::smt::Result::SAT:
+                return "sat";
+            case samet::smt::Result::UNSAT:
+                return "unsat";
+            case samet::smt::Result::UNKNOWN:
+                return "unknown";
+            case samet::smt::Result::ERROR:
+                return "error";
+        }
+        std::unreachable();
+    }();
+    output << answer_string << std::endl;
+}
+
+} // namespace
+
+void Interpreter::interpret_file(std::string const & file_name) {
+    std::ifstream file_stream;
+    file_stream.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+    file_stream.open(file_name);
+
+    interpret(file_stream, std::cout);
+}
+
+void Interpreter::interpret(std::istream & input, std::ostream & output) {
+    Session session(input, output);
+    session.execute();
+}
+
+} // namespace samet::frontend::smt
