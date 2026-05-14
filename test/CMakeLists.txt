@@ -1,4 +1,5 @@
 add_executable(test_runner main.cpp
+        TestArithmeticSolver.cpp
         TestCDCL.cpp
         TestIntegers.cpp
         TestRationals.cpp

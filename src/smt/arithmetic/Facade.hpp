@@ -11,7 +11,7 @@
 namespace samet::smt::arithmetic {
 class Facade {
 public:
-    Facade(terms::TermManager &);
+    explicit Facade(terms::TermManager &);
     ~Facade();
     void declare_atom(terms::term_t t, sat::Variable l);
     void activate_literal(sat::Literal l);

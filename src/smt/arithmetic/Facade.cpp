@@ -94,11 +94,11 @@ std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) 
         if (it == args.end()) {
             return {t, Rational{0}};
         }
+        VERIFY(it == args.begin()); // constants are the first argument if present
         auto constant = tm.arithmetic_constant_value(*it);
-        assert(it + 1 == args.end());
-        std::vector<term_t> without_constant{args.begin(), it};
+        auto const without_constant = args.subspan(1);
         term_t poly_without_constant = tm.mk_arithmetic_plus(without_constant);
-        return {poly_without_constant, constant};
+        return {poly_without_constant, std::move(constant)};
     }
     SHOULD_BE_UNREACHABLE;
 }
@@ -249,9 +249,9 @@ PartialConflictCheckResult Facade::Impl::partial_satisfiability_check() {
 }
 
 void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v) {
-    assert(tm.get_kind(t) == Kind::ARITH_GE_ATOM);
+    VERIFY(tm.get_kind(t) == Kind::ARITH_GE_ATOM);
     auto const args = tm.get_args(t);
-    assert(args.size() == 1);
+    VERIFY(args.size() == 1);
     term_t const full_poly = args[0];
     // std::println("{}", TermRef{tm, full_poly}.pp());
     auto [poly, constant] = separate_constant(tm, full_poly);
