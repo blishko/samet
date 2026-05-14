@@ -634,8 +634,14 @@ term_t TermManager::mk_divides(term_t t1, term_t t2) {
     return mk_arithmetic_times(mk_rational_constant(v2.inverse()), t1);
 }
 
-term_t TermManager::mk_unary_minus(term_t) {
-    TODO;
+term_t TermManager::mk_unary_minus(term_t const t) {
+    if (is_arithmetic_constant(t)) {
+        return mk_rational_constant(-arithmetic_constant_value(t));
+    }
+    Converter converter(*term_table);
+    poly_t p = converter.term_to_poly(t);
+    p.negate();
+    return converter.poly_to_term(p);
 }
 
 term_t TermManager::mk_arithmetic_eq(term_t t1, term_t t2) {
