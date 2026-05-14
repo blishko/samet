@@ -12,6 +12,7 @@ namespace samet {
 
 class Integer {
 public:
+    static Integer parse(std::string_view);
     explicit Integer(int64_t const value) : rep{Small{value}} {}
     Integer() : Integer(0) {}
 

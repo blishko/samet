@@ -208,4 +208,47 @@ std::string Integer::pp() const {
     TODO;
 }
 
+Integer Integer::parse(std::string_view const sv) {
+    if (sv.empty()) {
+        throw std::invalid_argument("empty integer string");
+    }
+
+    bool negative = false;
+    size_t pos = 0;
+
+    if (sv[pos] == '+') {
+        ++pos;
+    } else if (sv[pos] == '-') {
+        negative = true;
+        ++pos;
+    }
+
+    if (pos == sv.size()) {
+        throw std::invalid_argument("sign without digits");
+    }
+
+    while (pos < sv.size() && sv[pos] == '0') {
+        ++pos;
+    }
+
+    std::string_view const digits = sv.substr(pos);
+    if (digits.empty()) { return Integer{0}; }
+
+    // int64 max and min values have 19 digits
+    if (digits.size() - pos < 19) {
+        int64_t value = 0;
+
+        for (char const c : digits) {
+            value = value * 10 + (c - '0');
+        }
+
+        if (negative) {
+            value = -value;
+        }
+
+        return Integer(value);
+    }
+    TODO;
+}
+
 } // namespace samet

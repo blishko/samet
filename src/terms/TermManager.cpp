@@ -457,10 +457,9 @@ term_t TermManager::mk_xor(term_t t1, term_t t2)
 
 term_t TermManager::mk_integer_constant(std::string const& str)
 {
-    TODO;
-    // Rational rat(str.c_str());
-    // assert(rat.isInteger());
-    // return term_table->arithmetic_constant(rat);
+    Integer val = Integer::parse(str);
+    Rational const rat(std::move(val));
+    return term_table->arithmetic_constant(rat);
 }
 
 term_t TermManager::mk_rational_constant(std::string const& str)

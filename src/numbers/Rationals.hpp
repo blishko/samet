@@ -14,6 +14,8 @@ public:
         normalize();
     }
 
+    explicit Rational(Integer numerator) : numerator(std::move(numerator)), denominator(Integer{1}) {}
+
     Rational(int64_t numerator, int64_t denominator);
     explicit Rational(int64_t const numerator) : Rational(numerator, 1) {}
     Rational() : Rational(0) {}
