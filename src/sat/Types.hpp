@@ -21,7 +21,7 @@ inline bool operator==(Variable const v1, Variable const v2) { return v1.index =
 
 class Literal {
 public:
-    Literal(Variable const v, Sign const sign) {
+    Literal(Variable const v, Sign const sign = Sign::POSITIVE) {
         value = v.index;
         value <<= 1;
         if (sign == Sign::NEGATIVE) { value |= 0x1; }
