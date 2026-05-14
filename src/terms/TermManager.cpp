@@ -67,6 +67,7 @@ poly_t Converter::term_to_poly(term_t const term)
     std::unreachable();
 }
 
+/// If there is a constant monomial, it will be the first argument of the term
 term_t Converter::poly_to_term(poly_t const & poly) {
     auto const n = poly.size();
     if (n == 0) { return TermTable::zero_term; }
@@ -545,6 +546,8 @@ term_t TermManager::mk_arithmetic_geq(term_t const t1, term_t const t2)
 }
 
 term_t TermManager::mk_arithmetic_plus(std::span<const term_t> const args) {
+    if (args.empty()) { return arithmetic_zero(); }
+    if (args.size() == 1) { return args[0]; }
     // TODO: normalize terms here?
     return term_table->arithmetic_polynomial(args);
 }
@@ -676,6 +679,9 @@ term_t TermManager::mk_arithmetic_eq(term_t t1, term_t t2) {
     return term_table->arithmetic_eq_zero(t);
 }
 
+term_t TermManager::arithmetic_zero() const {
+    return term_table->zero_term;
+}
 
 term_t TermManager::mk_ite(term_t i, term_t t, term_t e)
 {

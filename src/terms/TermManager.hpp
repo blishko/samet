@@ -180,6 +180,8 @@ public:
 private:
     term_t mk_bool_ite(term_t i, term_t t, term_t e);
     term_t mk_arithmetic_ite(term_t i, term_t t, term_t e);
+    [[nodiscard]]
+    term_t arithmetic_zero() const;
 
     term_t direct_arithmetic_binary_equality(term_t t1, term_t t2);
 
