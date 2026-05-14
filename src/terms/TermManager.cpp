@@ -617,8 +617,18 @@ term_t TermManager::mk_arithmetic_times(term_t const t1, term_t const t2) {
     return mk_arithmetic_times(a);
 }
 
-term_t TermManager::mk_divides(term_t, term_t) {
-    TODO;
+term_t TermManager::mk_divides(term_t t1, term_t t2) {
+    if (not is_arithmetic_constant(t2)) {
+        TODO;
+    }
+    auto const & v2 = arithmetic_constant_value(t2);
+    if (is_zero(v2)) {
+        TODO;
+    }
+    if (is_arithmetic_constant(t1)) {
+        return mk_rational_constant(arithmetic_constant_value(t1) / v2);
+    }
+    return mk_arithmetic_times(mk_rational_constant(v2.inverse()), t1);
 }
 
 term_t TermManager::mk_unary_minus(term_t) {

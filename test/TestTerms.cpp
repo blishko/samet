@@ -31,3 +31,14 @@ TEST(Terms_FunctionTypes) {
     type_t const second_sigma = manager.get_function_type(tau, {tau});
     EXPECT_EQ(sigma, second_sigma);
 }
+
+TEST(Terms_Arithmetic_Division) {
+    TermManager manager;
+    auto const two = manager.mk_rational_constant(2);
+    auto const four = manager.mk_rational_constant(4);
+    auto const div = manager.mk_divides(two, four);
+    ASSERT_TRUE(manager.is_arithmetic_constant(div));
+    auto const val = manager.arithmetic_constant_value(div);
+    auto const half = Rational{1,2};
+    ASSERT_EQ(val, half);
+}
