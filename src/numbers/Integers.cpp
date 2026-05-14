@@ -1,8 +1,11 @@
 #include "Integers.hpp"
 
+#include <numbers/Utils.hpp>
+
 #include <utils/Todo.hpp>
 
 #include <cassert>
+#include <numeric>
 
 
 namespace samet {
@@ -247,6 +250,40 @@ Integer Integer::parse(std::string_view const sv) {
         }
 
         return Integer(value);
+    }
+    TODO;
+}
+
+Integer gcd(Integer const & a, Integer const & b) {
+    if (a.is_zero()) return abs(b);
+    if (b.is_zero()) return abs(a);
+    if (auto const small_a = a.try_as_small()) {
+        if (auto const small_b = b.try_as_small()) {
+            return Integer(std::gcd(small_a->value, small_b->value));
+        }
+    }
+    TODO;
+}
+
+Integer abs(Integer const & a) {
+    if (auto const small_a = a.try_as_small()) {
+        int64_t const small_val = small_a->value;
+        if (small_val != std::numeric_limits<int64_t>::min()) {
+            return Integer(-a);
+        }
+    }
+    if (a.sign() >= 0) { return a; }
+    return -a;
+}
+
+void reduce_by_gcd(Integer & a, Integer & b) {
+    if (auto const small_a = a.try_as_small()) {
+        int64_t & small_a_val = small_a->value;
+        if (auto const small_b = b.try_as_small()) {
+            int64_t & small_b_val = small_b->value;
+            reduce_by_gcd(small_a_val, small_b_val);
+            return;
+        }
     }
     TODO;
 }

@@ -43,6 +43,11 @@ public:
 
     std::string pp() const;
 
+    // friends
+    friend Integer gcd(Integer const & a, Integer const & b);
+    friend Integer abs(Integer const & a);
+    friend void reduce_by_gcd(Integer & a, Integer & b);
+
 private:
     void force_large();
 
@@ -54,9 +59,12 @@ private:
     [[nodiscard]] Small const * try_as_small() const;
     [[nodiscard]] Small * try_as_small();
 
-
     std::variant<Small, LargeIntegerRef> rep;
 };
+
+Integer gcd(Integer const & a, Integer const & b);
+Integer abs(Integer const & a);
+void reduce_by_gcd(Integer & a, Integer & b);
 } // namespace samet
 
 #endif // SAMET_INTEGERS_HPP
