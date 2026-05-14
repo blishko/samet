@@ -29,13 +29,13 @@ struct term_descriptor_t {
 class composite_term_descriptor_t : public term_descriptor_t {
     std::vector<term_t> m_args;
 
-    explicit composite_term_descriptor_t(std::span<term_t> args);
+    explicit composite_term_descriptor_t(std::span<const term_t> args);
 
 public:
     [[nodiscard]] std::size_t size() const noexcept { return m_args.size(); }
     [[nodiscard]] std::span<term_t const> args() const noexcept { return m_args; }
 
-    static std::unique_ptr<composite_term_descriptor_t> make(std::span<term_t> args);
+    static std::unique_ptr<composite_term_descriptor_t> make(std::span<const term_t> args);
 };
 
 /**
@@ -108,7 +108,7 @@ class TermTable {
 
     // Actual construction of terms. These methods always create new terms!
     friend class Term_hash_table;
-    term_t construct_composite(Kind kind, type_t type, std::span<term_t> args);
+    term_t construct_composite(Kind kind, type_t type, std::span<const term_t> args);
     term_t construct_rational(Kind kind, type_t type, Rational const & value);
     term_t construct_constant(Kind kind, type_t type, int32_t index);
     term_t construct_uninterpreted_constant(type_t type);
@@ -202,7 +202,7 @@ public:
      * @param monomials monomials of the polynomial
      * @return the polynomial term
      */
-    term_t arithmetic_polynomial(std::span<term_t> monomials);
+    term_t arithmetic_polynomial(std::span<const term_t> monomials);
 
     /*
      *

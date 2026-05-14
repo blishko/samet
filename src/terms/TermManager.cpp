@@ -544,7 +544,7 @@ term_t TermManager::mk_arithmetic_geq(term_t const t1, term_t const t2)
     return term_table->arithmetic_geq_zero(diff);
 }
 
-term_t TermManager::mk_arithmetic_plus(std::span<term_t> args) {
+term_t TermManager::mk_arithmetic_plus(std::span<const term_t> const args) {
     // TODO: normalize terms here?
     return term_table->arithmetic_polynomial(args);
 }
@@ -564,7 +564,7 @@ term_t TermManager::mk_arithmetic_minus(term_t const t1, term_t const t2) {
     return converter.poly_to_term(p1);
 }
 
-term_t TermManager::mk_arithmetic_times(std::span<term_t> args) {
+term_t TermManager::mk_arithmetic_times(std::span<const term_t> args) {
     Rational constant{1};
     std::optional<term_t> other;
     for (auto arg : args) {

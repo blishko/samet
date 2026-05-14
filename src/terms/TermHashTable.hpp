@@ -23,9 +23,9 @@ struct Term_hash_proxy {
 };
 
 struct Composite_term_proxy : public Term_hash_proxy {
-    std::span<term_t> args;
+    std::span<const term_t> args;
 
-    Composite_term_proxy(Kind kind, type_t type, uint64_t hash, TermTable & termTable, std::span<term_t> args)
+    Composite_term_proxy(Kind kind, type_t type, uint64_t hash, TermTable & termTable, std::span<const term_t> args)
         : Term_hash_proxy(kind, type, hash, termTable), args(args) {}
 };
 

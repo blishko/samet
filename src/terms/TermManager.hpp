@@ -114,10 +114,10 @@ public:
 
     term_t mk_unary_minus(term_t t);
 
-    term_t mk_arithmetic_plus(std::span<term_t> args);
+    term_t mk_arithmetic_plus(std::span<const term_t> args);
     term_t mk_arithmetic_plus(term_t t1, term_t t2);
 
-    term_t mk_arithmetic_times(std::span<term_t> args);
+    term_t mk_arithmetic_times(std::span<const term_t> args);
     term_t mk_arithmetic_times(term_t t1, term_t t2);
 
     term_t mk_divides(term_t t1, term_t t2);

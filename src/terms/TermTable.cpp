@@ -11,13 +11,13 @@ TermTable::TermTable()
     add_primitive_terms();
 }
 
-composite_term_descriptor_t::composite_term_descriptor_t(std::span<term_t> args)
+composite_term_descriptor_t::composite_term_descriptor_t(std::span<const term_t> args)
     : m_args(args.begin(), args.end())
 {
 }
 
 std::unique_ptr<composite_term_descriptor_t>
-composite_term_descriptor_t::make(std::span<term_t> args)
+composite_term_descriptor_t::make(std::span<const term_t> args)
 {
     return std::unique_ptr<composite_term_descriptor_t>(new composite_term_descriptor_t(args));
 }
@@ -36,7 +36,7 @@ constant_term_descriptor_t::make(int32_t index)
 
 /// Hash helpers
 namespace {
-uint64_t hash_composite_term(Kind kind, std::span<term_t> args) {
+uint64_t hash_composite_term(Kind kind, std::span<const term_t> args) {
     std::hash<int32_t> hasher;
     uint64_t result = hasher(static_cast<std::underlying_type<Kind>::type>(kind));
     for (term_t arg : args) {
@@ -65,7 +65,7 @@ type_t TermTable::get_type(term_t t) const { return inner_table[index_of(t)].typ
 
 term_descriptor_t const& TermTable::get_descriptor(term_t t) const { return *inner_table[index_of(t)].descriptor; }
 
-term_t TermTable::construct_composite(Kind kind, type_t type, std::span<term_t> args)
+term_t TermTable::construct_composite(Kind kind, type_t type, std::span<const term_t> args)
 {
     auto term = composite_term_descriptor_t::make(args);
     auto index = static_cast<int32_t>(inner_table.size()); // TODO: Check Max term count
@@ -140,7 +140,7 @@ term_t TermTable::arithmetic_product(Rational const& coeff, term_t var)
     return known_terms.get_composite_term(proxy);
 }
 
-term_t TermTable::arithmetic_polynomial(std::span<term_t> args)
+term_t TermTable::arithmetic_polynomial(std::span<const term_t> args)
 {
     assert(args.size() >= 2);
     Composite_term_proxy proxy{Kind::ARITH_POLY, type_t::real_type(), hash_composite_term(Kind::ARITH_POLY, args), *this, args};
