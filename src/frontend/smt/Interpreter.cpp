@@ -116,7 +116,6 @@ void Session::print(samet::smt::Result result) const {
 
 void Interpreter::interpret_file(std::string const & file_name) {
     std::ifstream file_stream;
-    file_stream.exceptions(std::ifstream::failbit | std::ifstream::badbit);
     file_stream.open(file_name);
 
     interpret(file_stream, std::cout);
