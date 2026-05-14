@@ -625,8 +625,45 @@ term_t TermManager::mk_unary_minus(term_t) {
     TODO;
 }
 
-term_t TermManager::mk_arithmetic_eq(term_t, term_t) {
-    TODO;
+term_t TermManager::mk_arithmetic_eq(term_t t1, term_t t2) {
+    if (t1 == t2) { return TermTable::true_term; }
+    Converter converter(*term_table);
+    auto p = converter.term_to_poly(t1);
+    auto const other = converter.term_to_poly(t2);
+    p.merge(other, Rational{-1});
+    VERIFY(p.size() != 0);
+    if (p.size() <= 2) {
+        if (p.size() == 1) {
+            auto const & mono = *p.begin();
+            if (mono.var == Undef<term_t>::value) {
+                // t1 - t2 is a non-zero constant
+                VERIFY(not is_zero(mono.coeff));
+                return TermTable::false_term;
+            }
+            // t1 - t2 is c*x for some constant c and variable x
+            return term_table->arithmetic_eq_zero(mono.var);
+        }
+        assert(p.size() == 2);
+        auto it = p.begin();
+        auto const & mono1 = *it;
+        auto const & mono2 = *(++it);
+        // p is c1*x1 + c2*x2
+        // Simplify (p = 0) to (x2 = -c1/c2) if x1 is UNDEF
+        if (mono1.var == Undef<term_t>::value) {
+            VERIFY(not is_zero(mono1.coeff) and not is_zero(mono2.coeff));
+            term_t const coeff = term_table->arithmetic_constant(-mono1.coeff / mono2.coeff);
+            return direct_arithmetic_binary_equality(mono2.var, coeff);
+        }
+        // NOTE that x2 can never be UNDEF, because UNDEF (constant monomial) is always the first one
+        VERIFY(mono2.var != Undef<term_t>::value);
+        // Simplify (p = 0) to (x1 = x2) if c1 + c2 = 0
+        if (is_zero(mono1.coeff + mono2.coeff)) {
+            return direct_arithmetic_binary_equality(mono1.var, mono2.var);
+        }
+    }
+    // TODO: Normalize the polynomial!
+    term_t const t = converter.poly_to_term(p);
+    return term_table->arithmetic_eq_zero(t);
 }
 
 
