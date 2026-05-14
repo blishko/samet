@@ -29,6 +29,7 @@ private:
     void handle_declare_fun();
     void handle_assert();
     void handle_check_sat();
+    void handle_set_info();
 
     void print(samet::smt::Result) const;
 
@@ -61,6 +62,8 @@ bool Session::execute_command() {
         handle_declare_fun();
     } else if (command.text == "set-logic") {
         handle_set_logic();
+    } else if (command.text == "set-info") {
+        handle_set_info();
     } else {
         TODO;
     }
@@ -92,6 +95,26 @@ void Session::handle_set_logic() {
         // OK
     } else {
         TODO;
+    }
+}
+
+void Session::handle_set_info() {
+    Token const keyword = token_stream.expect(TokenKind::Keyword);
+    Token const & next = token_stream.peek();
+    // TODO: Store the provided information
+    switch (next.kind) {
+        case TokenKind::RParen:
+            return;
+        case TokenKind::Symbol:
+        case TokenKind::Binary:
+        case TokenKind::Decimal:
+        case TokenKind::Hexadecimal:
+        case TokenKind::Integer:
+        case TokenKind::String:
+            token_stream.consume();
+            return;
+        default:
+            throw ParserError(next.location, "Unexpected token in 'set-info'");
     }
 }
 
