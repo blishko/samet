@@ -83,7 +83,6 @@ term_t TermParser::parse_term() {
             token_stream.expect(TokenKind::LParen);
             Token op = token_stream.expect(TokenKind::Symbol);
             if (op.text == "let") {
-                token_stream.consume();
                 ctx_stack.frames.push_back(Stack::LetFrame{.state = Stack::LetFrame::State::ParsingBindingList});
                 // open binding list
                 token_stream.expect(TokenKind::LParen);
