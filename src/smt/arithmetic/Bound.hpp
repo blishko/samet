@@ -18,7 +18,6 @@ struct Bound {
     BoundType const type;
     BoundStrictness const strictness;
     Rational const value;
-    [[nodiscard]] bool is_stronger_than(Bound const & other) const { TODO; };
     [[nodiscard]] bool is_strict() const { return strictness == BoundStrictness::STRICT; }
     [[nodiscard]] bool is_lower() const { return type == BoundType::LOWER; }
 };

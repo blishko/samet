@@ -16,6 +16,26 @@
 
 namespace samet::smt::arithmetic {
 
+namespace {
+
+  [[nodiscard]] bool is_stronger_than(Bound const & lhs, Bound const & rhs) {
+      VERIFY(lhs.type == rhs.type);
+      if (lhs.type == BoundType::LOWER) {
+          if (lhs.is_strict() and not rhs.is_strict()) {
+              return lhs.value >= rhs.value;
+          }
+          return lhs.value > rhs.value;
+      }
+      assert(lhs.type == BoundType::UPPER);
+      if (lhs.is_strict() and not rhs.is_strict()) {
+          return lhs.value <= rhs.value;
+      }
+      return lhs.value < rhs.value;
+  }
+
+
+} // namespace
+
 inline auto as_id(Handle const h) { return h.id(); }
 
 Delta as_delta(Bound const & bound) {
@@ -103,7 +123,7 @@ BoundsTracking::InsertionResult BoundsTracking::try_add_bound(Handle h, Bound b)
     if (not boundStack.empty()) {
         assert(boundStack.back() < bound_trace.size());
         auto const & other = bound_trace[boundStack.back()].b;
-        if (other.is_stronger_than(b)) { return OK{OK::Reason::IGNORED_BECAUSE_STRONGER_EXISTS}; }
+        if (is_stronger_than(other, b)) { return OK{OK::Reason::IGNORED_BECAUSE_STRONGER_EXISTS}; }
     }
     auto const & otherBoundStack = is_lower ? bounds_per_var[as_id(h)].second : bounds_per_var[as_id(h)].first;
     if (not otherBoundStack.empty()) {
