@@ -15,14 +15,22 @@ struct LetBinding {
 };
 
 struct Stack {
-
-    struct Frame {
-        enum struct Kind { Application, Let};
-        Kind kind;
+    struct ApplicationFrame {
         OpInfo op_info;
         std::vector<term_t> arguments;
+    };
+
+    struct LetFrame {
+        enum struct State {
+            ParsingBindingList,
+            ParsingBody
+        };
+
+        State state;
         std::vector<LetBinding> bindings;
     };
+
+    using Frame = std::variant<ApplicationFrame, LetFrame>;
 
     [[nodiscard]] bool is_empty() const { return frames.empty(); }
     Frame & last() { return frames.back(); }
@@ -37,24 +45,62 @@ term_t TermParser::parse_term() {
     struct Context {
         explicit Context(TokenStream & token_stream, SemanticContext & semantic_context)
             : token_stream(token_stream), semantic_context(semantic_context) {}
+        [[nodiscard]]
         bool has_reduction() const { return reduction.has_value(); }
-        term_t get_reduction() const { return reduction.value(); }
+        [[nodiscard]]
+        term_t consume_reduction() { return std::exchange(reduction, std::nullopt).value(); }
+        [[nodiscard]]
         bool has_unfinished_frame() const { return not ctx_stack.is_empty(); }
+
         void reduce() {
-            ctx_stack.last().arguments.push_back(get_reduction());
-            reduction.reset();
+            VERIFY(has_reduction());
+            if (auto const app_frame = std::get_if<Stack::ApplicationFrame>(&ctx_stack.last())) {
+                app_frame->arguments.push_back(consume_reduction());
+                return;
+            }
+            VERIFY(std::holds_alternative<Stack::LetFrame>(ctx_stack.last()));
+            auto & let_frame = std::get<Stack::LetFrame>(ctx_stack.last());
+            switch (let_frame.state) {
+                case Stack::LetFrame::State::ParsingBindingList: {
+                    VERIFY(not let_frame.bindings.empty());
+                    VERIFY(not let_frame.bindings.back().value);
+                    let_frame.bindings.back().value = consume_reduction();
+                    token_stream.expect(TokenKind::RParen);
+                    check_for_next_let_binding();
+                    return;
+                }
+                case Stack::LetFrame::State::ParsingBody: {
+                    // end the let frame, the parsed body is the returned term from this frame, so keep reduction
+                    token_stream.expect(TokenKind::RParen);
+                    ctx_stack.pop();
+                    semantic_context.pop_let_bindings();
+                    return;
+                }
+            }
         }
-        void shift_application() {
+
+        void new_frame() {
             token_stream.expect(TokenKind::LParen);
             Token op = token_stream.expect(TokenKind::Symbol);
-            ctx_stack.frames.push_back(Stack::Frame{.kind = Stack::Frame::Kind::Application, .op_info = OpInfo{std::move(op.text)}});
+            if (op.text == "let") {
+                token_stream.consume();
+                ctx_stack.frames.push_back(Stack::LetFrame{.state = Stack::LetFrame::State::ParsingBindingList});
+                // open binding list
+                token_stream.expect(TokenKind::LParen);
+                check_for_next_let_binding();
+                return;
+            }
+            ctx_stack.frames.push_back(Stack::ApplicationFrame{.op_info = OpInfo{std::move(op.text)}});
         }
         void reduce_application() {
             VERIFY(not has_reduction());
-            token_stream.expect(TokenKind::RParen);
+            VERIFY(not ctx_stack.is_empty());
             auto current_frame = std::move(ctx_stack.last());
             ctx_stack.pop();
-            reduction = semantic_context.resolve_term(current_frame.op_info.name, std::move(current_frame.arguments));
+            VERIFY(std::holds_alternative<Stack::ApplicationFrame>(current_frame));
+            auto & app_frame = std::get<Stack::ApplicationFrame>(current_frame);
+            token_stream.expect(TokenKind::RParen);
+            reduction = semantic_context.resolve_term(app_frame.op_info.name, std::move(app_frame.arguments));
         }
 
         void reduce_symbol() {
@@ -79,6 +125,23 @@ term_t TermParser::parse_term() {
 
         }
     private:
+        void check_for_next_let_binding() {
+            if (token_stream.expect_either_or(TokenKind::LParen, TokenKind::RParen)) {
+                // another binding
+                Token binding_name = token_stream.expect(TokenKind::Symbol);
+                auto & let_frame = std::get<Stack::LetFrame>(ctx_stack.last());
+                let_frame.bindings.push_back(LetBinding{.name = std::move(binding_name.text), .value = std::nullopt});
+            } else {
+                // no more binding, closing the binding list
+                auto & let_frame = std::get<Stack::LetFrame>(ctx_stack.last());
+                let_frame.state = Stack::LetFrame::State::ParsingBody;
+                semantic_context.push_let_bindings(
+                    let_frame.bindings,
+                    [](LetBinding const & binding) { return binding.name; },
+                    [](LetBinding const & binding) { VERIFY(binding.value.has_value()); return *binding.value; });
+            }
+        }
+
         Stack ctx_stack;
         std::optional<term_t> reduction{};
         TokenStream & token_stream;
@@ -92,31 +155,31 @@ term_t TermParser::parse_term() {
                 context.reduce();
                 continue;
             }
-            return context.get_reduction();
+            return context.consume_reduction();
         }
         Token const & token = token_stream.peek();
         switch (token.kind) {
-        case TokenKind::LParen:
-            context.shift_application();
-            break;
+            case TokenKind::LParen:
+                context.new_frame();
+                break;
 
-        case TokenKind::RParen:
-            context.reduce_application();
-            break;
+            case TokenKind::RParen:
+                context.reduce_application();
+                break;
 
-        case TokenKind::Symbol:
-            context.reduce_symbol();
-            break;
+            case TokenKind::Symbol:
+                context.reduce_symbol();
+                break;
 
-        case TokenKind::Integer:
-        case TokenKind::Decimal:
-        case TokenKind::Binary:
-        case TokenKind::Hexadecimal:
-            context.reduce_literal(token.kind);
-            break;
+            case TokenKind::Integer:
+            case TokenKind::Decimal:
+            case TokenKind::Binary:
+            case TokenKind::Hexadecimal:
+                context.reduce_literal(token.kind);
+                break;
 
-        default:
-            throw ParserError(token.location, "unexpected token in term");
+            default:
+                throw ParserError(token.location, "unexpected token in term");
         }
     }
 }
