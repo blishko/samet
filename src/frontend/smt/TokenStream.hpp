@@ -16,14 +16,19 @@ public:
 
     Token consume() { return std::exchange(m_current, m_lexer.next()); }
 
-    bool consumeIf(TokenKind const kind) {
-        if (m_current.kind != kind) { return false; }
-        consume();
-        return true;
+    bool expect_either_or(TokenKind const k1, TokenKind const k2) {
+        if (m_current.kind == k1) {
+            consume();
+            return true;
+        }
+        if (m_current.kind == k2) {
+            consume();
+            return false;
+        }
+        throw LexerError(m_current.location, "Unexpected token");
     }
     Token expect(TokenKind const kind) {
         if (m_current.kind != kind) {
-            // TODO: ParserError
             throw LexerError(m_current.location, "Unexpected token");
         }
         return consume();
