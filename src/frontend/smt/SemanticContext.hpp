@@ -115,14 +115,19 @@ public:
 private:
     std::unordered_map<std::string, terms::type_t> sorts;
 };
-using let_bindings_t = std::vector<std::pair<std::string, terms::term_t>>;
 
 class SemanticContext {
 public:
     explicit SemanticContext(terms::TermManager & term_manager) : term_manager(term_manager) {}
 
-    void add_let_bindings(let_bindings_t&& bindings);
-    void pop_let_bindings();
+    template<typename Range, typename P1, typename P2>
+    void push_let_bindings(Range && bindings, P1 get_name, P2 get_term) {
+        let_records.push_frame();
+        for (auto const & binding_pair : bindings) {
+            let_records.add_binding(get_name(binding_pair), get_term(binding_pair));
+        }
+    }
+    void pop_let_bindings() { let_records.pop_frame(); }
 
     terms::term_t resolve_term(std::string const& name, std::vector<terms::term_t> && args);
 
