@@ -168,6 +168,7 @@ public:
     [[nodiscard]] Rational const& coeff_of_product(term_t arithmetic_product) const;
 
     [[nodiscard]] term_t get_true_term() const;
+    [[nodiscard]] term_t get_false_term() const;
     /*
      *  Types
      */

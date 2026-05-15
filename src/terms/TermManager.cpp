@@ -786,7 +786,11 @@ type_t TermManager::get_function_type(type_t range, std::span<const type_t> doma
 }
 
 term_t TermManager::get_true_term() const {
-    TODO;
+    return TermTable::true_term;
+}
+
+term_t TermManager::get_false_term() const {
+    return TermTable::false_term;
 }
 
 bool TermManager::has_bool_type(term_t t) const {
