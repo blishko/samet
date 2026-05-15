@@ -6,8 +6,10 @@ add_executable(test_runner main.cpp
         TestSATSolver.cpp
         TestSimplex.cpp
         TestTerms.cpp
-        frontend/TestSMTLIBParser.cpp
         frontend/TestSMTLIBLexer.cpp
+        frontend/TestSMTLIBParser.cpp
+        frontend/TestSMTTermParser.cpp
+
 )
 target_include_directories(test_runner PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_include_directories(test_runner PUBLIC "${CMAKE_SOURCE_DIR}/test")
