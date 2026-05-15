@@ -41,6 +41,11 @@ terms::term_t SemanticContext::resolve_term(std::string const & name, std::vecto
 }
 
 terms::term_t SemanticContext::get_term_for_symbol(std::string const & symbol) {
+    // first check local context
+    if (auto const maybe_term = let_records.get(symbol)) {
+        return maybe_term.value();
+    }
+    // check declared identifiers
     if (function_table.contains(symbol)) {
         return function_table.get(symbol).symbol_term;
     }
