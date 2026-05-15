@@ -33,9 +33,6 @@ namespace {
       return lhs.value < rhs.value;
   }
 
-
-} // namespace
-
 inline auto as_id(Handle const h) { return h.id(); }
 
 Delta as_delta(Bound const & bound) {
@@ -88,6 +85,8 @@ private:
     std::size_t next_unprocessed_bound{0};
     std::vector<Checkpoint> checkpoints;
 };
+
+} // namespace
 
 void BoundsTracking::notify_new_var() {
     bounds_per_var.emplace_back();
