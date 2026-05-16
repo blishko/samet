@@ -38,6 +38,8 @@ public:
     [[nodiscard]] bool is_one() const;
 
     [[nodiscard]] int sign() const;
+    [[nodiscard]] bool is_negative() const;
+    [[nodiscard]] bool is_positive() const;
 
     uint64_t hash() const;
 

@@ -181,6 +181,14 @@ int Integer::sign() const {
     return std::get<LargeIntegerRef>(rep).sign();
 }
 
+bool Integer::is_positive() const {
+    return sign() > 0;
+}
+
+bool Integer::is_negative() const {
+    return sign() < 0;
+}
+
 void Integer::negate() {
     if (Small * small = try_as_small()) {
         if (small->value != std::numeric_limits<decltype(small->value)>::min()) {
