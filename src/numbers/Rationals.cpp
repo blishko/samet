@@ -34,6 +34,10 @@ void Rational::normalize() {
         denominator = Integer(1);
         return;
     }
+    if (denominator.is_negative()) {
+        denominator.negate();
+        numerator.negate();
+    }
     reduce_by_gcd(numerator, denominator);
 }
 
