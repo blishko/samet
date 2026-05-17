@@ -15,20 +15,27 @@ namespace samet::smt::arithmetic {
 using namespace terms;
 
 namespace {
-class Mapper {
+class TermMapper {
 public:
     void new_entry(term_t, sat::Variable);
+    term_t get_term_for(sat::Variable);
 private:
     std::unordered_map<term_t, sat::Variable> term2var;
     std::unordered_map<sat::Variable, term_t> var2term;
 };
 
-void Mapper::new_entry(term_t t, sat::Variable v) {
+void TermMapper::new_entry(term_t t, sat::Variable v) {
     VERIFY(not is_negated(t));
     VERIFY(not term2var.contains(t));
     VERIFY(not var2term.contains(v));
     term2var.insert({t,v});
     var2term.insert({v,t});
+}
+
+term_t TermMapper::get_term_for(sat::Variable v) {
+    auto const it = var2term.find(v);
+    VERIFY(it != var2term.end());
+    return it->second;
 }
 
 class HandleMapper {
@@ -56,8 +63,12 @@ Handle HandleMapper::get_handle_for(term_t const t) const {
 class BoundsMapper {
 public:
     void add_bound_for(sat::Literal, OwnedBound);
-    OwnedBound const & get_bound_for(sat::Literal l);
-    sat::Literal get_literal_for(OwnedBound const &);
+    [[nodiscard]]
+    OwnedBound const & get_bound_for(sat::Literal l) const;
+    [[nodiscard]]
+    sat::Literal get_literal_for(OwnedBound const &) const;
+    [[nodiscard]]
+    std::optional<sat::Literal> try_get_literal_for(OwnedBound const &) const;
 private:
     std::unordered_map<sat::Literal, OwnedBound> bounds;
 };
@@ -67,17 +78,61 @@ void BoundsMapper::add_bound_for(sat::Literal const l, OwnedBound b) {
     bounds.insert({l, std::move(b)});
 }
 
-OwnedBound const & BoundsMapper::get_bound_for(sat::Literal const l) {
+OwnedBound const & BoundsMapper::get_bound_for(sat::Literal const l) const {
     VERIFY(bounds.contains(l));
     return bounds.at(l);
 }
 
-sat::Literal BoundsMapper::get_literal_for(OwnedBound const & bound) {
+sat::Literal BoundsMapper::get_literal_for(OwnedBound const & bound) const {
     auto const it = std::find_if(bounds.begin(), bounds.end(), [&](auto const & entry) {
         return entry.second == bound;
     });
     VERIFY(it != bounds.end());
     return it->first;
+}
+
+std::optional<sat::Literal> BoundsMapper::try_get_literal_for(OwnedBound const & bound) const {
+    auto const it = std::find_if(bounds.begin(), bounds.end(), [&](auto const & entry) {
+        return entry.second == bound;
+    });
+    if (it == bounds.end()) { return std::nullopt; }
+    return it->first;
+}
+
+class EqualityMapper {
+public:
+    using Value = Rational;
+    struct Equality {
+        Handle handle;
+        Value val;
+        bool operator==(const Equality &) const = default;
+    };
+    void add_equality_for(sat::Variable, Equality);
+    [[nodiscard]]
+    Equality const & get_equality_for(sat::Variable) const;
+    [[nodiscard]]
+    std::optional<sat::Variable> try_get_variable_for(Equality const &) const;
+private:
+    std::unordered_map<sat::Variable, Equality> equalities;
+};
+
+void EqualityMapper::add_equality_for(sat::Variable v, Equality eq) {
+    auto [_, inserted] = equalities.insert({v, std::move(eq)});
+    VERIFY(inserted);
+}
+
+std::optional<sat::Variable> EqualityMapper::try_get_variable_for(Equality const & eq) const {
+    auto it = std::find_if(equalities.begin(), equalities.end(), [&](auto const & entry) {
+        return entry.second == eq;
+    });
+    if (it == equalities.end()) { return std::nullopt; }
+    return it->first;
+}
+
+EqualityMapper::Equality const & EqualityMapper::get_equality_for(sat::Variable const v) const {
+    auto const it = equalities.find(v);
+    VERIFY(it != equalities.end());
+    return it->second;
 }
 
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
@@ -166,7 +221,7 @@ BoundStrictness other_for(BoundStrictness const b) {
 struct Facade::Impl {
 public:
     explicit Impl(TermManager & tm) : tm(tm) {}
-    void declare_atom(term_t t, sat::Variable l);
+    void declare_atom(term_t, sat::Variable);
     void activate_literal(sat::Literal l);
     void make_checkpoint();
     void backtrack_to_last_checkpoint();
@@ -175,17 +230,19 @@ public:
     std::vector<sat::Literal> get_conflict();
 private:
     void internalize_inequality(term_t t, sat::Variable v);
+    void internalize_equality(term_t t, sat::Variable v);
     void internalize_polynomial(term_t t);
     TermManager & tm;
-    Mapper mapper;
+    TermMapper term_mapper;
     HandleMapper handle_mapper;
     BoundsMapper bounds_mapper;
+    EqualityMapper equality_mapper;
     Simplex simplex;
 };
 
 void Facade::Impl::declare_atom(term_t const t, sat::Variable const v) {
     VERIFY(not is_negated(t));
-    mapper.new_entry(t,v);
+    term_mapper.new_entry(t,v);
     if (tm.get_kind(t) == Kind::ARITH_GE_ATOM) {
         internalize_inequality(t, v);
         return;
@@ -194,12 +251,25 @@ void Facade::Impl::declare_atom(term_t const t, sat::Variable const v) {
         TODO;
     }
     if (tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
-        TODO;
+        internalize_equality(t, v);
+        return;
     }
     SHOULD_BE_UNREACHABLE;
 }
 
 void Facade::Impl::activate_literal(sat::Literal const l) {
+    auto const term = term_mapper.get_term_for(l.var());
+    auto const kind = tm.get_kind(term);
+    if (kind == Kind::ARITH_EQ_ATOM) {
+        if (l.is_negated()) {
+            TODO;
+        }
+        auto const & eq = equality_mapper.get_equality_for(l.var());
+        simplex.add_nonstrict_lower_bound(eq.handle, eq.val);
+        simplex.add_nonstrict_upper_bound(eq.handle, eq.val);
+        return;
+    }
+    VERIFY(kind == Kind::ARITH_GE_ATOM);
     auto const & [handle, bound] = bounds_mapper.get_bound_for(l);
     if (bound.is_lower()) {
         if (bound.is_strict()) { simplex.add_strict_lower_bound(handle, bound.value); }
@@ -265,10 +335,28 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v)
         internalize_polynomial(lhs);
     }
     Handle const h = handle_mapper.get_handle_for(lhs);
-    assert(tm.get_type(full_poly) == type_t::real_type());
+    VERIFY(tm.get_type(full_poly) == type_t::real_type());
     sat::Literal const l = sat::Literal{v, sat::Sign::POSITIVE};
-    bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = BoundStrictness::NONSTRICT, .value = rhs}});
-    bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = BoundStrictness::STRICT, .value = rhs}});
+    bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = BoundStrictness::NONSTRICT, .value = std::move(rhs)}});
+    bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = BoundStrictness::STRICT, .value = std::move(rhs)}});
+}
+
+void Facade::Impl::internalize_equality(term_t const t, sat::Variable const v) {
+    // TODO: Unify the processing of LHS with internalize_inequality
+    VERIFY(tm.get_kind(t) == Kind::ARITH_EQ_ATOM);
+    auto const args = tm.get_args(t);
+    VERIFY(args.size() == 1);
+    term_t const full_poly = args[0];
+    auto [poly, constant] = separate_constant(tm, full_poly);
+    auto const polyRef = TermRef{tm, poly};
+    bool const poly_is_negative = is_negative(polyRef);
+    term_t const lhs = poly_is_negative ? negated(polyRef) : poly;
+    if (not handle_mapper.contains(lhs)) {
+        internalize_polynomial(lhs);
+    }
+    Handle const h = handle_mapper.get_handle_for(lhs);
+    VERIFY(tm.get_type(full_poly) == type_t::real_type());
+    equality_mapper.add_equality_for(v, EqualityMapper::Equality{.handle = h, .val = std::move(constant)});
 }
 
 void Facade::Impl::internalize_polynomial(term_t const t) {
@@ -319,7 +407,11 @@ std::vector<sat::Literal> Facade::Impl::get_conflict() {
     const auto [conflict_bounds] = simplex.get_conflict();
     std::vector<sat::Literal> conflict;
     std::ranges::transform(conflict_bounds, std::back_inserter(conflict), [&](OwnedBound const & b) {
-        return bounds_mapper.get_literal_for(b);
+        if (auto const maybeLiteral = bounds_mapper.try_get_literal_for(b)) { return maybeLiteral.value(); }
+        if (auto const maybeVariable = equality_mapper.try_get_variable_for(EqualityMapper::Equality{.handle = b.handle, .val = b.b.value})) {
+            return sat::Literal{maybeVariable.value()};
+        }
+        SHOULD_BE_UNREACHABLE;
     });
     return conflict;
 }
