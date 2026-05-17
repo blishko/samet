@@ -11,6 +11,11 @@
 
 namespace samet {
 
+Rational::Rational(Integer numerator, Integer denominator) : numerator(std::move(numerator)), denominator(std::move(denominator)) {
+    VERIFY(this->denominator.is_positive());
+    normalize();
+}
+
 Rational::Rational(int64_t numerator, int64_t denominator) {
     assert(denominator > 0);
     if (denominator == 1) {

@@ -9,10 +9,7 @@
 namespace samet {
 class Rational {
 public:
-    inline Rational(Integer numerator, Integer denominator) : numerator(std::move(numerator)), denominator(std::move(denominator)) {
-        assert(denominator > Integer{0});
-        normalize();
-    }
+    Rational(Integer numerator, Integer denominator);
 
     explicit Rational(Integer numerator) : numerator(std::move(numerator)), denominator(Integer{1}) {}
 
