@@ -162,5 +162,34 @@ std::string Rational::pp() const {
     TODO;
 }
 
+Rational Rational::parse(std::string_view const sv) {
+    if (sv.empty()) {
+        throw std::invalid_argument("Cannot parse rational number from empty string");
+    }
+
+    auto dot_position = sv.find('.');
+    if (dot_position == std::string_view::npos) {
+        Integer n = Integer::parse(sv);
+        return {std::move(n), Integer(1)};
+    }
+    bool const is_negative = sv[0] == '-';
+
+    std::string_view const int_part  = sv.substr(0, dot_position);
+    std::string_view const frac_part = sv.substr(dot_position + 1);
+    if (frac_part.empty()) {
+        throw std::invalid_argument("Missing fractional digits");
+    }
+    Integer denominator{10};
+    for (size_t i = 1; i < frac_part.size(); ++i) {
+        denominator *= Integer(10);
+    }
+    Integer numerator = Integer::parse(int_part);
+    if (is_negative) { numerator.negate(); }
+    numerator *= denominator;
+    numerator += Integer::parse(frac_part);
+    if (is_negative) { numerator.negate(); }
+    return {std::move(numerator), std::move(denominator)};
 }
+
+} // namespace samet
 

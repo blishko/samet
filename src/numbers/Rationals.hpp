@@ -20,6 +20,8 @@ public:
     explicit Rational(int64_t const numerator) : Rational(numerator, 1) {}
     Rational() : Rational(0) {}
 
+    static Rational parse(std::string_view);
+
     friend std::strong_ordering operator<=>(Rational const &, Rational const &);
 
     inline bool operator==(Rational const & other) const {
