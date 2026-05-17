@@ -586,6 +586,10 @@ term_t TermManager::mk_arithmetic_times(std::span<const term_t> args) {
     if (is_one(constant)) {
         return *other;
     }
+    if (is_zero(constant)) {
+        // TODO: shortcut for zero
+        return mk_rational_constant(constant);
+    }
     Converter converter(*term_table);
     auto poly = converter.term_to_poly(*other);
     poly.multiply_by(constant);
