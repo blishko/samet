@@ -456,39 +456,17 @@ term_t TermManager::mk_xor(term_t t1, term_t t2)
 }
 
 
-term_t TermManager::mk_integer_constant(std::string const& str)
+term_t TermManager::mk_integer_constant(std::string const & str)
 {
     Integer val = Integer::parse(str);
     Rational const rat(std::move(val));
     return term_table->arithmetic_constant(rat);
 }
 
-term_t TermManager::mk_rational_constant(std::string const& str)
+term_t TermManager::mk_rational_constant(std::string const & str)
 {
-    TODO;
-    /*
-    // TODO: This should be revisited and checked if it can be improved
-    auto separator_position = str.find('.');
-    if (separator_position == std::string::npos)
-    {
-        return mk_integer_constant(str);
-    }
-    auto integral_part = str.substr(0, separator_position);
-    auto integral_value = Rational(integral_part.c_str()); // TODO: Make Rational accept string_view
-    std::string fractional_part = str.substr(separator_position + 1);
-    auto precision = Rational(1);
-    for (auto i = 0u; i < fractional_part.size(); ++i)
-    {
-        precision *= 10;
-    }
-
-    auto fractional_value = Rational(fractional_part.c_str());
-    auto gcd_value = gcd(precision, fractional_value);
-    auto num = fractional_value / gcd_value;
-    auto den = precision / gcd_value;
-    num = integral_value * den + num;
-    return term_table->arithmetic_constant(num / den);
-    */
+    Rational val = Rational::parse(str);
+    return term_table->arithmetic_constant(val);
 }
 
 term_t TermManager::mk_rational_constant(std::int64_t numerator, std::int64_t denumerator) {
