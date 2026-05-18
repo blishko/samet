@@ -2,7 +2,6 @@
 
 #include <smt/cdcl/CDCL.hpp>
 
-
 using namespace samet::smt::cdcl;
 
 TEST(SMT_CDCL_Boolean_Distributivity_Law) {
@@ -36,4 +35,19 @@ TEST(SMT_CDCL_LA_Monotonocity) {
     CDCL cdcl(manager);
     auto const res = cdcl.check_sat({manager.mk_not(claim)});
     EXPECT_EQ(samet::smt::Result::UNSAT, res);
+}
+
+TEST(SMT_CDCL_LA_Likely_Backtracks) {
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const d = tm.mk_boolean_uninterpreted_constant();
+    term_t const claim1 = tm.mk_implies(a, b);
+    term_t const claim2 = tm.mk_implies(b, c);
+    term_t const claim3 = tm.mk_implies(c, d);
+    term_t const claim4 = tm.mk_implies(c, tm.mk_not(d));
+    CDCL cdcl(tm);
+    auto const res = cdcl.check_sat({claim1, claim2, claim3, claim4});
+    EXPECT_EQ(samet::smt::Result::SAT, res);
 }

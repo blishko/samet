@@ -67,8 +67,10 @@ void ExternalPropagatorProxy::notify_assignments() {
 }
 
 void ExternalPropagatorProxy::notify_backtrack(std::size_t const level) {
-    if (propagator)
-        propagator->notify_backtrack(level);
+    if (not propagator)
+        return;
+    propagator->notify_backtrack(level);
+    next_trail_element_to_check = std::min(next_trail_element_to_check, context->current_trail().size());
 }
 
 } // namespace samet::sat::internal
