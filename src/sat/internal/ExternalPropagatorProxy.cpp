@@ -55,8 +55,10 @@ void ExternalPropagatorProxy::notify_new_decision_level() {
 void ExternalPropagatorProxy::notify_assignments() {
     if (not propagator)
         return;
+    VERIFY(next_trail_element_to_check <= context->current_trail().size());
+    if (next_trail_element_to_check == context->current_trail().size()) { return; }
     auto literals_to_notify = std::span{context->current_trail()}.subspan(next_trail_element_to_check);
-    assert(assignments_to_propagate.empty());
+    VERIFY(assignments_to_propagate.empty());
     assignments_to_propagate.reserve(literals_to_notify.size());
     std::ranges::copy(literals_to_notify, std::back_inserter(assignments_to_propagate));
     propagator->notify_assignment(assignments_to_propagate);
