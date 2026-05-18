@@ -200,6 +200,10 @@ term_t TermManager::mk_uninterpreted_constant(type_t type)
     return term_table->new_uninterpreted_constant(type);
 }
 
+term_t TermManager::mk_boolean_uninterpreted_constant() {
+    return mk_uninterpreted_constant(type_t::bool_type());
+}
+
 // TODO: Maybe this should be in the rewriter?
 term_t TermManager::mk_term(Kind kind, std::span<term_t> args)
 {
