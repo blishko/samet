@@ -247,10 +247,7 @@ void Facade::Impl::declare_atom(term_t const t, sat::Variable const v) {
         internalize_inequality(t, v);
         return;
     }
-    if (tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM) {
-        TODO;
-    }
-    if (tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
+    if (tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM or tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
         internalize_equality(t, v);
         return;
     }
@@ -260,7 +257,7 @@ void Facade::Impl::declare_atom(term_t const t, sat::Variable const v) {
 void Facade::Impl::activate_literal(sat::Literal const l) {
     auto const term = term_mapper.get_term_for(l.var());
     auto const kind = tm.get_kind(term);
-    if (kind == Kind::ARITH_EQ_ATOM) {
+    if (kind == Kind::ARITH_EQ_ATOM or kind == Kind::ARITH_BINARY_EQ_ATOM) {
         if (l.is_negated()) {
             TODO;
         }
@@ -343,10 +340,17 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v)
 
 void Facade::Impl::internalize_equality(term_t const t, sat::Variable const v) {
     // TODO: Unify the processing of LHS with internalize_inequality
-    VERIFY(tm.get_kind(t) == Kind::ARITH_EQ_ATOM);
-    auto const args = tm.get_args(t);
-    VERIFY(args.size() == 1);
-    term_t const full_poly = args[0];
+    VERIFY(tm.get_kind(t) == Kind::ARITH_EQ_ATOM or tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM);
+    term_t full_poly = [&]() -> term_t {
+        auto const args = tm.get_args(t);
+        if (tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
+            VERIFY(args.size() == 1);
+            return args[0];
+        } else {
+            VERIFY(args.size() == 2);
+            return tm.mk_arithmetic_minus(args[1], args[0]);
+        }
+    }();
     auto [poly, constant] = separate_constant(tm, full_poly);
     auto const polyRef = TermRef{tm, poly};
     bool const poly_is_negative = is_negative(polyRef);
