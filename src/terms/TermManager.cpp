@@ -530,12 +530,17 @@ term_t TermManager::mk_arithmetic_geq(term_t const t1, term_t const t2)
 term_t TermManager::mk_arithmetic_plus(std::span<const term_t> const args) {
     if (args.empty()) { return arithmetic_zero(); }
     if (args.size() == 1) { return args[0]; }
-    // TODO: normalize terms here?
-    return term_table->arithmetic_polynomial(args);
+    Converter converter(*term_table);
+    poly_t p1 = converter.term_to_poly(args[0]);
+    for (auto i = 1u; i < args.size(); ++i) {
+        poly_t p2 = converter.term_to_poly(args[i]);
+        Rational one = Rational{1};
+        p1.merge(p2, one);
+    }
+    return converter.poly_to_term(p1);
 }
 
 term_t TermManager::mk_arithmetic_plus(term_t const t1, term_t const t2) {
-    // TODO: normalize terms here?
     std::array a{t1,t2};
     return term_table->arithmetic_polynomial(a);
 }
