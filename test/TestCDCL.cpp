@@ -37,7 +37,7 @@ TEST(SMT_CDCL_LA_Monotonocity) {
     EXPECT_EQ(samet::smt::Result::UNSAT, res);
 }
 
-TEST(SMT_CDCL_LA_Likely_Backtracks) {
+TEST(SMT_CDCL_Likely_Backtracks) {
     TermManager tm;
     term_t const a = tm.mk_boolean_uninterpreted_constant();
     term_t const b = tm.mk_boolean_uninterpreted_constant();
@@ -50,4 +50,17 @@ TEST(SMT_CDCL_LA_Likely_Backtracks) {
     CDCL cdcl(tm);
     auto const res = cdcl.check_sat({claim1, claim2, claim3, claim4});
     EXPECT_EQ(samet::smt::Result::SAT, res);
+}
+
+TEST(SMT_CDCL_LA_Disequality) {
+    TermManager manager;
+    auto const real_type = type_t::real_type();
+    term_t const zero = manager.mk_rational_constant(0);
+    term_t const x = manager.mk_uninterpreted_constant(real_type);
+    term_t const disequality = manager.mk_not(manager.mk_arithmetic_eq(x, zero));
+    term_t const leq = manager.mk_arithmetic_leq(x, zero);
+    term_t const geq = manager.mk_arithmetic_geq(x, zero);
+    CDCL cdcl(manager);
+    auto const res = cdcl.check_sat({disequality, leq, geq});
+    EXPECT_EQ(samet::smt::Result::UNSAT, res);
 }
