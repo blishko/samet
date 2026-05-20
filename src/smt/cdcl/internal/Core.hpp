@@ -43,7 +43,6 @@ private:
         ~InternalizerAdapter() override = default;
     private:
         Core & core;
-
     };
 
     TermManager & tm;

@@ -18,7 +18,12 @@ namespace {
 class TermMapper {
 public:
     void new_entry(term_t, sat::Variable);
-    term_t get_term_for(sat::Variable);
+
+    [[nodiscard]]
+    term_t get_term_for(sat::Variable) const;
+
+    [[nodiscard]]
+    std::optional<sat::Variable> try_get_var_for(term_t) const;
 private:
     std::unordered_map<term_t, sat::Variable> term2var;
     std::unordered_map<sat::Variable, term_t> var2term;
@@ -32,9 +37,16 @@ void TermMapper::new_entry(term_t t, sat::Variable v) {
     var2term.insert({v,t});
 }
 
-term_t TermMapper::get_term_for(sat::Variable v) {
+term_t TermMapper::get_term_for(sat::Variable const v) const {
     auto const it = var2term.find(v);
     VERIFY(it != var2term.end());
+    return it->second;
+}
+
+std::optional<sat::Variable> TermMapper::try_get_var_for(term_t const t) const {
+    auto const it = term2var.find(t);
+    if (it == term2var.end())
+        return std::nullopt;
     return it->second;
 }
 
@@ -230,13 +242,11 @@ public:
     std::vector<sat::Literal> get_conflict();
 private:
     void internalize_inequality(term_t t, sat::Variable v);
-    void internalize_equality(term_t t, sat::Variable v);
     void internalize_polynomial(term_t t);
     TermManager & tm;
     TermMapper term_mapper;
     HandleMapper handle_mapper;
     BoundsMapper bounds_mapper;
-    EqualityMapper equality_mapper;
     Simplex simplex;
 };
 
@@ -248,7 +258,7 @@ void Facade::Impl::declare_atom(term_t const t, sat::Variable const v) {
         return;
     }
     if (tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM or tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
-        internalize_equality(t, v);
+        // We ignore equalities and expect to work with inequalities only
         return;
     }
     SHOULD_BE_UNREACHABLE;
@@ -258,12 +268,7 @@ void Facade::Impl::activate_literal(sat::Literal const l) {
     auto const term = term_mapper.get_term_for(l.var());
     auto const kind = tm.get_kind(term);
     if (kind == Kind::ARITH_EQ_ATOM or kind == Kind::ARITH_BINARY_EQ_ATOM) {
-        if (l.is_negated()) {
-            TODO;
-        }
-        auto const & eq = equality_mapper.get_equality_for(l.var());
-        simplex.add_nonstrict_lower_bound(eq.handle, eq.val);
-        simplex.add_nonstrict_upper_bound(eq.handle, eq.val);
+        // We ignore equalities for now
         return;
     }
     VERIFY(kind == Kind::ARITH_GE_ATOM);
@@ -338,31 +343,6 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v)
     bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = BoundStrictness::STRICT, .value = std::move(rhs)}});
 }
 
-void Facade::Impl::internalize_equality(term_t const t, sat::Variable const v) {
-    // TODO: Unify the processing of LHS with internalize_inequality
-    VERIFY(tm.get_kind(t) == Kind::ARITH_EQ_ATOM or tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM);
-    term_t full_poly = [&]() -> term_t {
-        auto const args = tm.get_args(t);
-        if (tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
-            VERIFY(args.size() == 1);
-            return args[0];
-        } else {
-            VERIFY(args.size() == 2);
-            return tm.mk_arithmetic_minus(args[1], args[0]);
-        }
-    }();
-    auto [poly, constant] = separate_constant(tm, full_poly);
-    auto const polyRef = TermRef{tm, poly};
-    bool const poly_is_negative = is_negative(polyRef);
-    term_t const lhs = poly_is_negative ? negated(polyRef) : poly;
-    if (not handle_mapper.contains(lhs)) {
-        internalize_polynomial(lhs);
-    }
-    Handle const h = handle_mapper.get_handle_for(lhs);
-    VERIFY(tm.get_type(full_poly) == type_t::real_type());
-    equality_mapper.add_equality_for(v, EqualityMapper::Equality{.handle = h, .val = std::move(constant)});
-}
-
 void Facade::Impl::internalize_polynomial(term_t const t) {
     assert(not handle_mapper.contains(t));
     // Ensure all variables are internalized, then create a new handle for this polynomial
@@ -411,11 +391,7 @@ std::vector<sat::Literal> Facade::Impl::get_conflict() {
     const auto [conflict_bounds] = simplex.get_conflict();
     std::vector<sat::Literal> conflict;
     std::ranges::transform(conflict_bounds, std::back_inserter(conflict), [&](OwnedBound const & b) {
-        if (auto const maybeLiteral = bounds_mapper.try_get_literal_for(b)) { return maybeLiteral.value(); }
-        if (auto const maybeVariable = equality_mapper.try_get_variable_for(EqualityMapper::Equality{.handle = b.handle, .val = b.b.value})) {
-            return sat::Literal{maybeVariable.value()};
-        }
-        SHOULD_BE_UNREACHABLE;
+        return bounds_mapper.get_literal_for(b);
     });
     return conflict;
 }
