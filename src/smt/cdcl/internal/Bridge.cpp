@@ -26,8 +26,7 @@ void Bridge::notify_backtrack(std::size_t const new_level) {
     VERIFY(new_trail_size <= trail.size());
     trail.erase(trail.begin() + new_trail_size, trail.end());
     assert(trail.size() == new_trail_size);
-    VERIFY(next_position_to_notify >= trail.size());
-    next_position_to_notify = trail.size();
+    next_position_to_notify = std::min(next_position_to_notify, trail.size());
 }
 std::optional<sat::Literal> Bridge::cb_decide() {
     return std::nullopt;
