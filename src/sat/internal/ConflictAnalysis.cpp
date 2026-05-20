@@ -6,22 +6,21 @@
 
 #include <ranges>
 
-
 namespace samet::sat::internal {
 ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
-    assert(learnt_clause.empty() and current_level_count == 0);
+    VERIFY(learnt_clause.empty() and current_level_count == 0);
     assert(std::all_of(var_flags.begin(), var_flags.end(), [](auto flag) { return flag == Flag::NOT_SEEN; }));
     for (Literal literal : context.get_clause(conflict.conflict_clause)) {
         process_literal(literal);
     }
-
     auto const & current_trail = context.current_trail();
     for (auto lit : std::ranges::reverse_view(current_trail)) {
         auto & flag = var_flags[lit.var().index];
         if (flag == Flag::SEEN) {
             flag = Flag::NOT_SEEN;
+            VERIFY(current_level_count > 0);
             current_level_count--;
-            assert(context.decision_level(lit.var()) == context.current_decision_level());
+            VERIFY(context.decision_level(lit.var()) == context.current_decision_level());
             if (current_level_count == 0) {
                 // This was the last literal from current level
                 // We put the negation of the trail's literal in the first position
