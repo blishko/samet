@@ -9,6 +9,7 @@ add_executable(test_runner main.cpp
         frontend/TestSMTLIBLexer.cpp
         frontend/TestSMTLIBParser.cpp
         frontend/TestSMTTermParser.cpp
+        regression/TestFullSMTPipeline.cpp
 
 )
 target_include_directories(test_runner PUBLIC "${CMAKE_SOURCE_DIR}/src")

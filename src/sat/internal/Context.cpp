@@ -27,6 +27,11 @@ Result Context::check() {
         if (res != Result::UNKNOWN) {
             continue;
         }
+        maybeConflict = propagate();
+        if (maybeConflict) {
+            res = process_conflict(maybeConflict.value());
+            continue;
+        }
         auto maybeLiteral = decide();
         if (maybeLiteral.has_value()) {
             trail.new_decision_level();
