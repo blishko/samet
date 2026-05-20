@@ -13,6 +13,7 @@ public:
     void assert_clause(sat::Clause const & clause);
     sat::Literal new_bool_term(terms::term_t);
     sat::Literal get_sat_literal(terms::term_t);
+    sat::Literal get_or_create_sat_literal(terms::term_t);
 
     Result check_sat();
 

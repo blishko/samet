@@ -47,6 +47,19 @@ sat::Literal BooleanModule::new_bool_term(term_t const t) {
     return l;
 }
 
+sat::Literal BooleanModule::get_or_create_sat_literal(term_t const t) {
+    term_t const pt = positive_term(t);
+    sat::Variable var {.index = next_free_var_index};
+    auto [it, inserted] = term_to_sat_var.insert({pt, var});
+    if (inserted) {
+        ++next_free_var_index;
+    } else {
+        var = it->second;
+    }
+    sat::Literal const l = {var, t == pt ? sat::Sign::POSITIVE : sat::Sign::NEGATIVE};
+    return l;
+}
+
 Result BooleanModule::check_sat() {
     auto const res = solver.check(clauses);
     return as_smt_result(res);
