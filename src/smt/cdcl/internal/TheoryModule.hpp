@@ -15,6 +15,7 @@ public:
     ~TheoryModule();
     void declare_atom(terms::term_t, sat::Variable);
     void new_variable(terms::term_t);
+    bool is_declared(sat::Variable) const;
 
     void assert_literal(sat::Literal);
     void make_checkpoint();

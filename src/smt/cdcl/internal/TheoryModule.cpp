@@ -14,6 +14,7 @@ using namespace terms;
 struct TheoryModule::Impl {
     explicit Impl(TermManager & tm) : tm(tm), arithmetic_solver(std::make_unique<arithmetic::Facade>(tm)) {}
     void declare_atom(term_t, sat::Variable);
+    bool is_declared(sat::Variable) const;
     void new_variable(term_t);
     void assert_literal(sat::Literal);
     void make_checkpoint();
@@ -31,6 +32,10 @@ private:
 void TheoryModule::Impl::new_variable(term_t const t) {
     VERIFY(tm.get_kind(t) == Kind::UNINTERPRETED_TERM);
     variables.push_back(t);
+}
+
+bool TheoryModule::Impl::is_declared(sat::Variable const v) const {
+    return declared.contains(v);
 }
 
 void TheoryModule::Impl::declare_atom(term_t const t, sat::Variable const v) {
@@ -84,6 +89,10 @@ void TheoryModule::declare_atom(terms::term_t const t, sat::Variable const v) {
 
 void TheoryModule::new_variable(terms::term_t t) {
     pimpl->new_variable(t);
+}
+
+bool TheoryModule::is_declared(sat::Variable const v) const {
+    return pimpl->is_declared(v);
 }
 
 void TheoryModule::assert_literal(sat::Literal const l) {
