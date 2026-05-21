@@ -46,7 +46,10 @@ bool Bridge::cb_check_found_model(const std::vector<sat::Literal> & model) {
         case Result::SAT:
             return true;
         case Result::UNSAT: {
-            TODO; // prepare theory clause
+            auto conflict = theory_module.get_conflict();
+            std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
+            theory_clauses.emplace_back(std::move(conflict));
+            return false;
         }
         default: {
             SHOULD_BE_UNREACHABLE;
