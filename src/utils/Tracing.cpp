@@ -40,7 +40,7 @@ bool is_trace_enabled(std::string_view const tag) {
     return enabled_tags.contains(tag);
 }
 
-void trace(std::string_view const msg) {
-    std::cout << msg << std::endl;
+void trace(std::string_view const tag, std::string_view const msg) {
+    std::cout << '[' << tag << "] " << msg << std::endl;
 }
 } // namespace samet::tracing
