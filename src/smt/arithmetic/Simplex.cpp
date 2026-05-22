@@ -324,7 +324,7 @@ Simplex::Conflict Simplex::Impl::get_conflict() {
 }
 
 void Simplex::Impl::make_checkpoint() {
-    TRACE("simplex", "Checkpoint!");
+    TRACE("simplex", "make_checkpoint()");
     // TODO: Always enforce these requirements
     assert(not maybeConflict);
     assert(broken_vars.empty());
@@ -333,7 +333,7 @@ void Simplex::Impl::make_checkpoint() {
 }
 
 void Simplex::Impl::backtrack_to_last_checkpoint() {
-    TRACE("simplex", "Backtracking!");
+    TRACE("simplex", "backtrack_to_last_checkpoint()");
     maybeConflict = std::nullopt;
     broken_vars.clear();
     assignment.restore_checkpoint();
@@ -376,6 +376,7 @@ bool Simplex::Impl::has_space_towards_upper_bound(Handle const var) const {
 }
 
 Simplex::Result Simplex::Impl::check_satisfiability() {
+    TRACE("simplex", "check_satisfiability()");
     if (maybeConflict.has_value()) { return Result::UNSATISFIABLE; }
     bounds_tracking.for_each_unprocessed_bound([this](OwnedBound const & var_bound) {
         Handle var = var_bound.handle;
