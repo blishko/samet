@@ -4,6 +4,7 @@
 #include "TermTypes.hpp"
 
 #include <span>
+#include <string>
 
 namespace samet::terms {
 

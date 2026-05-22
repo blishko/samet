@@ -4,6 +4,8 @@
 #include "Types.hpp"
 #include "ExternalPropagator.hpp"
 
+#include <memory>
+
 namespace samet::sat {
 class ExternalSolver {
 public:
