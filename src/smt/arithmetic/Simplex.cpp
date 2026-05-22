@@ -165,6 +165,7 @@ class Assignment {
 public:
     void notify_new_var();
     [[nodiscard]] Delta const & get_value(Handle var) const;
+    [[nodiscard]] Delta const & get_checkpoint_value(Handle var) const;
     void set_value(Handle var, Delta val);
     void activate_var_with_value(Handle var, Delta val);
     void make_checkpoint();
@@ -189,6 +190,11 @@ Delta const & Assignment::get_value(Handle const var) const {
     return values[as_id(var)];
 }
 
+Delta const & Assignment::get_checkpoint_value(Handle const var) const {
+    assert(is_known(var));
+    return checkpoint_values[as_id(var)];
+}
+
 void Assignment::set_value(Handle const var, Delta val) {
     assert(is_known(var));
     values[as_id(var)] = std::move(val);
@@ -196,8 +202,8 @@ void Assignment::set_value(Handle const var, Delta val) {
 
 void Assignment::activate_var_with_value(Handle const var, Delta val) {
     // TODO: Should we store information which variables are active and which no?
-    set_value(var, std::move(val));
-    // TODO: Set also the last consistent value
+    set_value(var, val);
+    checkpoint_values[as_id(var)] = std::move(val);
 }
 
 void Assignment::make_checkpoint() {
@@ -282,6 +288,11 @@ Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
 
 bool Simplex::Impl::add_bound(Handle const h, Bound b) {
     TRACE("simplex", std::format("Adding bound h{} {}", h.id(), b));
+    if (tableau.is_quasibasic(h)) {
+        assert(not bounds_tracking.has_any_bound(h));
+        tableau.activate_row(h);
+        recompute_value(h);
+    }
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
     if (auto * conflict = std::get_if<Conflict>(&res)) {
         maybeConflict = std::move(*conflict);
@@ -298,7 +309,7 @@ void Simplex::Impl::recompute_value(Handle const var) {
     auto const & poly = tableau.get_row_polynomial(var);
     Delta val;
     for (auto const & [coeff, col_var] : poly) {
-        val += coeff * get_value(col_var);
+        val += coeff * assignment.get_checkpoint_value(col_var);
     }
     assignment.activate_var_with_value(var, std::move(val));
 }
@@ -375,11 +386,7 @@ Simplex::Result Simplex::Impl::check_satisfiability() {
             }
             return;
         }
-        if (tableau.is_quasibasic(var)) {
-            tableau.activate_row(var);
-            recompute_value(var);
-        }
-        assert(tableau.is_basic(var));
+        assert(tableau.is_basic(var)); // Quasibasic variables must be activated on bound assertion
         if (is_out_of_bounds(var)) {
             mark_as_broken(var);
         }
