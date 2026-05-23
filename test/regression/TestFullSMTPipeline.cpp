@@ -38,3 +38,21 @@ TEST(SMTLIB_Regression_CDCL_CannotNotifyLiteralsLazily) {
     Interpreter{}.interpret(script, out);
     EXPECT_EQ(out.str(), "unsat\n");
 }
+
+TEST(SMTLIB_Regression_SAT_InsufficientPropagationWhileProcessingExternalInformation) {
+    std::istringstream script{R"(
+    (declare-fun r () Real)
+    (declare-fun p () Real)
+    (declare-fun pr () Real)
+    (declare-fun o () Real)
+    (declare-fun m () Real)
+    (assert (= 0.0 (+ m p)))
+    (assert (or (= r 0.0) (= pr 0.0)))
+    (assert (and (> o 0.0) (or (and (= 0.0 (+ 1.0 m (* o (- 1)))) (= 0.0 (+ 1.0 m))) (and (= 0.0 (+ o m pr)) (= m 0.0)) (and (= p 0.0) (= 0.0 (+ o m pr))))))
+    (check-sat)
+    )"
+    };
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    EXPECT_EQ(out.str(), "sat\n");
+}
