@@ -42,3 +42,12 @@ TEST(Terms_Arithmetic_Division) {
     auto const half = Rational{1,2};
     ASSERT_EQ(val, half);
 }
+
+TEST(Terms_Arithmetic_Equality) {
+    TermManager manager;
+    auto const one = manager.mk_rational_constant(1);
+    auto const x = manager.mk_uninterpreted_constant(type_t::real_type());
+    auto const eq1 = manager.mk_arithmetic_eq(x, one);
+    auto const eq2 = manager.mk_arithmetic_eq(one, x);
+    ASSERT_EQ(eq1, eq2);
+}

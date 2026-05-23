@@ -14,7 +14,7 @@
 namespace samet {
 template<>
 struct Undef<terms::term_t> {
-    static constexpr auto value = terms::term_t{std::numeric_limits<int32_t>::max()};
+    static constexpr auto value = terms::term_t{std::numeric_limits<int32_t>::min()};
 };
 }
 
@@ -32,8 +32,6 @@ private:
     TermTable & term_table;
 };
 
-constexpr term_t undefTerm = term_t{INT32_MIN};
-
 poly_t Converter::term_to_poly(term_t const term)
 {
     poly_t poly;
@@ -41,7 +39,7 @@ poly_t Converter::term_to_poly(term_t const term)
     {
         if (term != TermTable::zero_term)
         {
-            poly.add_term(undefTerm, term_table.arithmetic_constant_value(term));
+            poly.add_term(Undef<term_t>::value, term_table.arithmetic_constant_value(term));
         }
         return poly;
     }
@@ -74,7 +72,7 @@ term_t Converter::poly_to_term(poly_t const & poly) {
 
     auto monomial_to_term = [&](auto const& mono) {
         assert(!is_zero(mono.coeff));
-        if (mono.var == undefTerm)
+        if (mono.var == Undef<term_t>::value)
         {
             return term_table.arithmetic_constant(mono.coeff);
         }
