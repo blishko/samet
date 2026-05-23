@@ -7,7 +7,7 @@
 
 using namespace samet::frontend::smt;
 
-TEST(SMTLIB_ForgottenPropagation) {
+TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
     std::istringstream script{R"(
     (set-logic QF_LRA)
     (declare-fun p () Real)
@@ -22,4 +22,19 @@ TEST(SMTLIB_ForgottenPropagation) {
     std::ostringstream out;
     Interpreter{}.interpret(script, out);
     EXPECT_EQ(out.str(), "sat\n");
+}
+
+TEST(SMTLIB_Regression_CDCL_CannotNotifyLiteralsLazily) {
+    std::istringstream script{R"(
+    (set-logic QF_LRA)
+    (declare-fun x () Real)
+    (declare-fun y () Real)
+    (assert (or (and (< y 0.0) (= 0.0 (+ x 1.0))) (and (= x 0.0) (= 0.0 (+ 1.0 y))) (and (= x 0.0) (= 0.0 (+ 2.0 x)))))
+    (assert (= y 0.0))
+    (check-sat)
+    )"
+    };
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    EXPECT_EQ(out.str(), "unsat\n");
 }
