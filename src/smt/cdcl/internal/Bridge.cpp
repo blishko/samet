@@ -9,8 +9,10 @@ namespace samet::smt::cdcl::internal {
 
 void Bridge::notify_assignment(std::vector<sat::Literal> const & lits) {
     trail.append_range(lits);
+    notify_literals();
 }
 void Bridge::notify_new_decision_level() {
+    VERIFY(next_position_to_notify == trail.size());
     decision_levels.push_back(trail.size());
     theory_module.make_checkpoint();
 }
@@ -63,20 +65,19 @@ bool Bridge::cb_has_external_clause() {
     }
     if (next_position_to_notify < trail.size()) {
         notify_literals();
-        auto res = theory_module.partial_satisfiability_check();
-        switch (res) {
-            case PartialConflictCheckResult::CONFLICT_NOT_FOUND:
-                return false;
-            case PartialConflictCheckResult::CONFLICT_FOUND: {
-                auto conflict = theory_module.get_conflict();
-                std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
-                theory_clauses.emplace_back(std::move(conflict));
-                return true;
-            }
-        }
-        std::unreachable();
     }
-    return false;
+    auto const res = theory_module.partial_satisfiability_check();
+    switch (res) {
+        case PartialConflictCheckResult::CONFLICT_NOT_FOUND:
+            return false;
+        case PartialConflictCheckResult::CONFLICT_FOUND: {
+            auto conflict = theory_module.get_conflict();
+            std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
+            theory_clauses.emplace_back(std::move(conflict));
+            return true;
+        }
+    }
+    std::unreachable();
 }
 std::vector<sat::Literal> Bridge::cb_add_external_clause() {
     VERIFY(not theory_clauses.empty());
