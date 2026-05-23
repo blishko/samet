@@ -3,8 +3,9 @@
 
 #include <iostream>
 #include <functional>
-#include <vector>
+#include <source_location>
 #include <string>
+#include <vector>
 #include <unistd.h>
 
 enum class Color {
@@ -56,6 +57,23 @@ inline std::vector<TestCase>& getTestRegistry() {
     return registry;
 }
 
+inline void assert_eq_impl(
+    auto const & expected,
+    auto const & actual,
+    const char * expected_str,
+    const char * actual_str,
+    std::source_location const loc = std::source_location::current())
+{
+    if (expected != actual) {
+        throw TestFailure(
+            std::string("Assertion failed: ") +
+            expected_str + " == " + actual_str +
+            '\n' + std::string(loc.file_name()) +
+            ":" + std::to_string(loc.line()) +
+            ":" + std::to_string(loc.column()));
+    }
+}
+
 #define TEST(name) \
     void name(); \
     struct name##_Registrator { \
@@ -64,9 +82,7 @@ inline std::vector<TestCase>& getTestRegistry() {
     void name()
 
 #define ASSERT_EQ(expected, actual) \
-    if ((expected) != (actual)) { \
-        throw TestFailure("Assertion failed: " + std::string(#expected) + " == " + std::string(#actual)); \
-    }
+    assert_eq_impl((expected), (actual), #expected, #actual)
 
 #define ASSERT_NEQ(expected, actual) \
     if ((expected) == (actual)) { \
