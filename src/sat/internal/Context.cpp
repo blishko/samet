@@ -27,11 +27,6 @@ Result Context::check() {
         if (res != Result::UNKNOWN) {
             continue;
         }
-        maybeConflict = propagate();
-        if (maybeConflict) {
-            res = process_conflict(maybeConflict.value());
-            continue;
-        }
         auto maybeLiteral = decide();
         if (maybeLiteral.has_value()) {
             trail.new_decision_level();
@@ -171,20 +166,27 @@ Result Context::check_external_clauses() {
     bool external_clause_exists = external_propagator_proxy.cb_has_external_clause();
     while (external_clause_exists) {
         auto clause = external_propagator_proxy.get_external_clause();
-        auto result = process_external_clause(std::move(clause));
+        auto const result = process_external_clause(std::move(clause));
         switch (result) {
             case NextAction::UNDEF:
                 SHOULD_BE_UNREACHABLE;
             case NextAction::PROPAGATE: {
-                auto maybeConflict = propagate();
-                if (maybeConflict)
-                    return process_conflict(*maybeConflict);
+                while (true) {
+                    auto maybeConflict = propagate();
+                    if (not maybeConflict)
+                        break;
+                    auto const res = process_conflict(*maybeConflict);
+                    if (res == Result::UNSAT)
+                        return res;
+                    VERIFY(not propagation_queue.is_empty());
+                }
             }
             case NextAction::DECIDE:
                 break;
             case NextAction::UNSAT:
                 return Result::UNSAT;
         }
+        external_propagator_proxy.notify_assignments();
         external_clause_exists = external_propagator_proxy.cb_has_external_clause();
     }
     return Result::UNKNOWN;
@@ -249,6 +251,7 @@ Context::NextAction Context::process_external_clause(Clause clause) {
 }
 
 std::optional<Literal> Context::decide() {
+    VERIFY(propagation_queue.is_empty());
     if (external_propagator_proxy.has_propagator()) {
         external_propagator_proxy.notify_assignments();
         auto const maybeLit = external_propagator_proxy.cb_decide();
