@@ -111,42 +111,6 @@ std::optional<sat::Literal> BoundsMapper::try_get_literal_for(OwnedBound const &
     return it->first;
 }
 
-class EqualityMapper {
-public:
-    using Value = Rational;
-    struct Equality {
-        Handle handle;
-        Value val;
-        bool operator==(const Equality &) const = default;
-    };
-    void add_equality_for(sat::Variable, Equality);
-    [[nodiscard]]
-    Equality const & get_equality_for(sat::Variable) const;
-    [[nodiscard]]
-    std::optional<sat::Variable> try_get_variable_for(Equality const &) const;
-private:
-    std::unordered_map<sat::Variable, Equality> equalities;
-};
-
-void EqualityMapper::add_equality_for(sat::Variable v, Equality eq) {
-    auto [_, inserted] = equalities.insert({v, std::move(eq)});
-    VERIFY(inserted);
-}
-
-std::optional<sat::Variable> EqualityMapper::try_get_variable_for(Equality const & eq) const {
-    auto it = std::find_if(equalities.begin(), equalities.end(), [&](auto const & entry) {
-        return entry.second == eq;
-    });
-    if (it == equalities.end()) { return std::nullopt; }
-    return it->first;
-}
-
-EqualityMapper::Equality const & EqualityMapper::get_equality_for(sat::Variable const v) const {
-    auto const it = equalities.find(v);
-    VERIFY(it != equalities.end());
-    return it->second;
-}
-
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
     auto const kind = tm.get_kind(t);
     if (kind == Kind::UNINTERPRETED_TERM) {
