@@ -64,3 +64,51 @@ TEST(SMT_CDCL_LA_Disequality) {
     auto const res = cdcl.check_sat({disequality, leq, geq});
     EXPECT_EQ(samet::smt::Result::UNSAT, res);
 }
+
+TEST(SMT_CDCL_LA_ITE_Unsat) {
+    TermManager manager;
+    auto const real_type = type_t::real_type();
+    term_t const zero = manager.mk_rational_constant(0);
+    term_t const x = manager.mk_uninterpreted_constant(real_type);
+    term_t const y = manager.mk_uninterpreted_constant(real_type);
+    term_t const b = manager.mk_boolean_uninterpreted_constant();
+    term_t const ite = manager.mk_ite(b, x, y);
+    term_t const claim1 = manager.mk_arithmetic_leq(ite, zero);
+    term_t const claim2 = manager.mk_arithmetic_gt(x, zero);
+    term_t const claim3 = manager.mk_arithmetic_gt(y, zero);
+    CDCL cdcl(manager);
+    auto const res = cdcl.check_sat({claim1, claim2, claim3});
+    EXPECT_EQ(samet::smt::Result::UNSAT, res);
+}
+
+TEST(SMT_CDCL_LA_ITE_SatForTrueBranch) {
+    TermManager manager;
+    auto const real_type = type_t::real_type();
+    term_t const zero = manager.mk_rational_constant(0);
+    term_t const x = manager.mk_uninterpreted_constant(real_type);
+    term_t const y = manager.mk_uninterpreted_constant(real_type);
+    term_t const b = manager.mk_boolean_uninterpreted_constant();
+    term_t const ite = manager.mk_ite(b, x, y);
+    term_t const claim1 = manager.mk_arithmetic_leq(ite, zero);
+    term_t const claim2 = manager.mk_arithmetic_leq(x, zero);
+    term_t const claim3 = manager.mk_arithmetic_gt(y, zero);
+    CDCL cdcl(manager);
+    auto const res = cdcl.check_sat({claim1, claim2, claim3});
+    EXPECT_EQ(samet::smt::Result::SAT, res);
+}
+
+TEST(SMT_CDCL_LA_ITE_SatForFalseBranch) {
+    TermManager manager;
+    auto const real_type = type_t::real_type();
+    term_t const zero = manager.mk_rational_constant(0);
+    term_t const x = manager.mk_uninterpreted_constant(real_type);
+    term_t const y = manager.mk_uninterpreted_constant(real_type);
+    term_t const b = manager.mk_boolean_uninterpreted_constant();
+    term_t const ite = manager.mk_ite(b, x, y);
+    term_t const claim1 = manager.mk_arithmetic_leq(ite, zero);
+    term_t const claim2 = manager.mk_arithmetic_gt(x, zero);
+    term_t const claim3 = manager.mk_arithmetic_leq(y, zero);
+    CDCL cdcl(manager);
+    auto const res = cdcl.check_sat({claim1, claim2, claim3});
+    EXPECT_EQ(samet::smt::Result::SAT, res);
+}

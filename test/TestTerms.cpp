@@ -51,3 +51,14 @@ TEST(Terms_Arithmetic_Equality) {
     auto const eq2 = manager.mk_arithmetic_eq(one, x);
     ASSERT_EQ(eq1, eq2);
 }
+
+TEST(Terms_Ite_BasicChecks) {
+    TermManager manager;
+    term_t const x = manager.mk_uninterpreted_constant(type_t::real_type());
+    term_t const y = manager.mk_uninterpreted_constant(type_t::real_type());
+    EXPECT_EQ(manager.mk_ite(manager.get_true_term(), x, y), x);
+    EXPECT_EQ(manager.mk_ite(manager.get_false_term(), x, y), y);
+    term_t const b = manager.mk_boolean_uninterpreted_constant();
+    term_t ite = manager.mk_ite(b, x, y);
+    EXPECT_TRUE(manager.is_ite(ite));
+}
