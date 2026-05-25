@@ -7,14 +7,15 @@
 
 namespace samet {
 
+inline uint64_t absolute_value(int64_t const v) {
+    return v == std::numeric_limits<int64_t>::min() ? (static_cast<uint64_t>(1) << 63) : static_cast<uint64_t>(std::abs(v));
+}
+
 inline void reduce_by_gcd(int64_t & a, int64_t & b) {
     VERIFY(b > 0);
     bool const a_is_negative = a < 0;
-    auto to_unsigned = [](int64_t const x) -> uint64_t {
-        return x == std::numeric_limits<int64_t>::min() ? static_cast<uint64_t>(INT64_MAX) + 1ull : static_cast<uint64_t>(std::abs(x));
-    };
-    uint64_t abs_a = to_unsigned(a);
-    uint64_t abs_b = to_unsigned(b);
+    uint64_t abs_a = absolute_value(a);
+    uint64_t abs_b = absolute_value(b);
     uint64_t const gcd = std::gcd(abs_a, abs_b);
     abs_a /= gcd;
     abs_b /= gcd;
