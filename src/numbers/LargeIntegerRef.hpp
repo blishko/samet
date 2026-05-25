@@ -12,18 +12,26 @@ public:
     static LargeIntegerRef make(int64_t);
     ~LargeIntegerRef();
 
+    [[nodiscard]] bool is_even() const;
     [[nodiscard]] bool is_negative() const;
     [[nodiscard]] bool fits_small() const;
     [[nodiscard]] int64_t to_small() const;
     [[nodiscard]] int compare_abs(LargeIntegerRef const & other) const;
     [[nodiscard]] int sign() const;
     [[nodiscard]] uint64_t hash() const;
+    [[nodiscard]] uint64_t bit_length() const;
 
     LargeIntegerRef & operator+=(int64_t);
     LargeIntegerRef & operator+=(LargeIntegerRef const &);
 
     LargeIntegerRef & operator*=(int64_t);
     LargeIntegerRef & operator*=(LargeIntegerRef const &);
+
+    LargeIntegerRef & operator>>=(uint64_t);
+    LargeIntegerRef & operator<<=(uint64_t);
+
+    void exact_divide(uint64_t);
+    void set_bit(uint64_t);
 
     LargeIntegerRef(LargeIntegerRef && other)  noexcept : value(other.value) {
         other.value = nullptr;

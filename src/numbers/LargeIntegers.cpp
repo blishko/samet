@@ -85,12 +85,22 @@ int LargeInteger::sign() const {
     return 1;
 }
 
+uint64_t LargeInteger::bit_length() const {
+    if (limbs.empty()) { return 0; }
+    return 64u * (limbs.size() - 1) + ::samet::bit_length(limbs.back());
+}
+
 void LargeInteger::set(int64_t const value) {
     limbs.clear();
     this->negative = (value < 0);
     if (value == 0) { return; }
     uint64_t const abs_val = absolute_value(value);
     limbs.push_back(abs_val);
+}
+
+void LargeInteger::reset_to_zero() {
+    limbs.clear();
+    negative = false;
 }
 
 LargeInteger & LargeInteger::operator+=(int64_t const rhs) {
@@ -159,13 +169,60 @@ LargeInteger & LargeInteger::operator+=(int64_t const rhs) {
 }
 
 LargeInteger & LargeInteger::operator+=(LargeInteger const & rhs) {
-    TODO;
+    VERIFY(not this->is_zero());
+    VERIFY(not rhs.is_zero());
+    // TODO: Try to unify these branches
+    if (negative == rhs.negative) { // Same sign -> addition
+        if (rhs.limbs.size() > limbs.size())
+            limbs.resize(rhs.limbs.size(), 0);
+        __uint128_t carry = 0;
+
+        for (size_t i = 0; i < rhs.limbs.size(); ++i) {
+            __uint128_t const cur = static_cast<__uint128_t>(limbs[i]) + static_cast<__uint128_t>(rhs.limbs[i]) + carry;
+            limbs[i] = static_cast<uint64_t>(cur);
+            carry = cur >> 64;
+        }
+
+        for (size_t i = rhs.limbs.size(); carry && i < limbs.size(); ++i) {
+            __uint128_t const cur = static_cast<__uint128_t>(limbs[i]) + carry;
+            limbs[i] = static_cast<uint64_t>(cur);
+            carry = cur >> 64;
+        }
+
+        if (carry) { limbs.push_back(static_cast<uint64_t>(carry)); }
+        return *this;
+    } else { // different signs -> subtraction
+        auto const cmp = compare_abs(rhs);
+        if (cmp == 0) {
+            reset_to_zero();
+            return *this;
+        }
+        auto const & lhs = *this;
+        auto [bigger, smaller, result_negative] = [&]() -> std::tuple<LargeInteger const *, LargeInteger const *, bool> {
+            return cmp > 0 ? std::make_tuple(&lhs, &rhs, lhs.negative) : std::make_tuple(&rhs, &lhs, rhs.negative);
+        }();
+        std::vector<uint64_t> res = bigger->limbs;
+        uint64_t borrow = 0; // can only be 0 or 1
+        for (size_t i = 0; i < res.size(); ++i) {
+            auto const a_i = res[i];
+            auto const b_i = i < smaller->limbs.size() ? smaller->limbs[i] : 0;
+            res[i] = a_i - b_i - borrow;
+            borrow = (a_i < b_i) or (a_i == b_i and borrow);
+        }
+        VERIFY(borrow == 0);
+        limbs = std::move(res);
+        negative = result_negative;
+        while (not limbs.empty() and limbs.back() == 0) { limbs.pop_back(); }
+
+        if (limbs.empty())
+            negative = false;
+        }
+        return *this;
 }
 
 LargeInteger & LargeInteger::operator*=(int64_t const rhs) {
     if (rhs == 0 or is_zero()) {
-        limbs.clear();
-        negative = false;
+        reset_to_zero();
         return *this;
     }
 
@@ -191,7 +248,112 @@ LargeInteger & LargeInteger::operator*=(int64_t const rhs) {
 }
 
 LargeInteger & LargeInteger::operator*=(LargeInteger const & rhs) {
-    TODO;
+    VERIFY(not this->is_zero());
+    VERIFY(not rhs.is_zero());
+    VERIFY(limbs.back() != 0);
+    VERIFY(rhs.limbs.back() != 0);
+    auto const max_limb_count = limbs.size() + rhs.limbs.size();
+    decltype(this->limbs) res_limbs(max_limb_count, 0);
+    VERIFY(res_limbs.size() == max_limb_count);
+    for (size_t i = 0; i < limbs.size(); ++i) {
+        __uint128_t carry = 0;
+        for (size_t j = 0; j < rhs.limbs.size(); ++j) {
+            __uint128_t cur = static_cast<__uint128_t>(limbs[i]) * static_cast<__uint128_t>(rhs.limbs[j])
+                + res_limbs[i + j]
+                + carry;
+
+            res_limbs[i + j] = static_cast<uint64_t>(cur);
+            carry = cur >> 64;
+        }
+        res_limbs[i + rhs.limbs.size()] += static_cast<uint64_t>(carry);
+    }
+    limbs = std::move(res_limbs);
+    negative ^= rhs.negative;
+    while (not limbs.empty() and limbs.back() == 0) { limbs.pop_back(); }
+    if (limbs.empty()) {
+        negative = false;
+    }
+    return *this;
+}
+
+LargeInteger & LargeInteger::operator>>=(std::uint64_t const shift) {
+    std::uint64_t const limb_shift = shift / 64;
+    std::uint64_t const bit_shift = shift % 64;
+    if (limb_shift >= limbs.size()) {
+        reset_to_zero();
+        return *this;
+    }
+    if (limb_shift > 0) {
+        using diff_t = decltype(limbs)::difference_type;
+        VERIFY(limb_shift <= std::numeric_limits<diff_t>::max());
+        limbs.erase(limbs.begin(), limbs.begin() + static_cast<diff_t>(limb_shift));
+    }
+    if (bit_shift == 0) {
+        if (limbs.empty()) { negative = false; }
+        return *this;
+    }
+    std::uint64_t const complement_shift = static_cast<std::uint64_t>(64) - bit_shift;
+    for (size_t i = 0; i + 1 < limbs.size(); ++i) {
+        limbs[i] = (limbs[i] >> bit_shift) |
+                   (limbs[i + 1] << complement_shift);
+    }
+    limbs.back() >>= bit_shift;
+    if (limbs.back() == 0) { limbs.pop_back(); }
+    if (limbs.empty()) {
+        negative = false;
+        return *this;
+    }
+    VERIFY(limbs.back() != 0);
+    return *this;
+}
+
+LargeInteger & LargeInteger::operator<<=(std::uint64_t const shift) {
+    if (is_zero() or shift == 0) { return *this; }
+
+    uint64_t const limb_shift = shift / 64;
+    uint64_t const bit_shift  = shift % 64;
+    if (limb_shift > 0) {
+        limbs.insert(limbs.begin(), limb_shift, 0);
+    }
+    if (bit_shift == 0) { return *this; }
+    const uint64_t inv_shift = 64 - bit_shift;
+    uint64_t carry = 0;
+    for (auto & limb : limbs) {
+        uint64_t const new_carry = limb >> inv_shift;
+        limb = (limb << bit_shift) | carry;
+        carry = new_carry;
+    }
+    if (carry != 0) {
+        limbs.push_back(carry);
+    }
+    VERIFY(not limbs.empty());
+    VERIFY(limbs.back() != 0);
+    return *this;
+}
+
+void LargeInteger::exact_divide(std::uint64_t const divisor) {
+    VERIFY(divisor != 0);
+    VERIFY(not limbs.empty());
+
+    std::uint64_t rem = 0;
+    for (size_t i = limbs.size(); i-- > 0;) {
+        __uint128_t const cur = (static_cast<__uint128_t>(rem) << 64) | limbs[i];
+        auto const q = static_cast<uint64_t>(cur / divisor);
+        rem = static_cast<uint64_t>(cur % divisor);
+        limbs[i] = q;
+    }
+    VERIFY(rem == 0);
+    while (not limbs.empty() and limbs.back() == 0) { limbs.pop_back(); }
+    if (limbs.empty()) { negative = false; }
+}
+
+void LargeInteger::set_bit(uint64_t const bit_index) {
+    std::size_t const limb_index = bit_index / 64;
+    std::size_t const offset = bit_index % 64;
+    while (limbs.size() <= limb_index) { limbs.push_back(0); }
+    auto & limb = limbs[limb_index];
+    VERIFY((limb & (1ULL << offset)) == 0);
+    limb |= (1ULL << offset);
 }
 
 bool LargeInteger::fits_small() const {
@@ -222,6 +384,10 @@ int64_t LargeInteger::to_small() const {
 
 bool LargeInteger::is_zero() const {
     return limbs.empty() and not negative;
+}
+
+bool LargeInteger::is_even() const {
+    return limbs.empty() or (limbs[0] & 1) == 0;
 }
 
 void LargeInteger::negate() {

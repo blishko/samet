@@ -49,6 +49,28 @@ LargeIntegerRef & LargeIntegerRef::operator*=(LargeIntegerRef const & rhs) {
     return *this;
 }
 
+LargeIntegerRef & LargeIntegerRef::operator>>=(std::uint64_t const shift) {
+    *value >>= shift;
+    return *this;
+}
+
+LargeIntegerRef & LargeIntegerRef::operator<<=(std::uint64_t const shift) {
+    *value <<= shift;
+    return *this;
+}
+
+void LargeIntegerRef::exact_divide(std::uint64_t const divisor) {
+    return value->exact_divide(divisor);
+}
+
+void LargeIntegerRef::set_bit(uint64_t const bit_index) {
+    return value->set_bit(bit_index);
+}
+
+bool LargeIntegerRef::is_even() const {
+    return value->is_even();
+}
+
 bool LargeIntegerRef::is_negative() const {
     return value->is_negative();
 }
@@ -71,6 +93,10 @@ int LargeIntegerRef::compare_abs(LargeIntegerRef const & other) const {
 
 uint64_t LargeIntegerRef::hash() const {
     return value->hash();
+}
+
+uint64_t LargeIntegerRef::bit_length() const {
+    return value->bit_length();
 }
 
 void LargeIntegerRef::negate() {

@@ -12,13 +12,21 @@ public:
     [[nodiscard]] int64_t to_small() const;
     [[nodiscard]] int compare_abs(LargeInteger const & other) const;
     [[nodiscard]] int sign() const;
+    [[nodiscard]] uint64_t bit_length() const;
     LargeInteger & operator+=(LargeInteger const & rhs);
     LargeInteger & operator+=(int64_t rhs);
     LargeInteger & operator*=(LargeInteger const & rhs);
     LargeInteger & operator*=(int64_t rhs);
 
+    LargeInteger & operator>>=(uint64_t);
+    LargeInteger & operator<<=(uint64_t);
+
+    void exact_divide(uint64_t);
+    void set_bit(uint64_t);
+
     [[nodiscard]] bool is_negative() const { return negative; }
     [[nodiscard]] bool is_zero() const;
+    [[nodiscard]] bool is_even() const;
 
     void set(int64_t value);
 
@@ -38,6 +46,8 @@ public:
     void negate();
 
 private:
+    void reset_to_zero();
+
     bool negative = false;
     std::vector<uint64_t> limbs; // least-significant first
 };

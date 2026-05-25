@@ -3,12 +3,17 @@
 
 #include <utils/Macros.hpp>
 
+#include <bit>
 #include <numeric>
 
 namespace samet {
 
 inline uint64_t absolute_value(int64_t const v) {
     return v == std::numeric_limits<int64_t>::min() ? (static_cast<uint64_t>(1) << 63) : static_cast<uint64_t>(std::abs(v));
+}
+
+inline std::uint64_t bit_length(uint64_t const v) {
+    return 64u - std::countl_zero(v);
 }
 
 inline void reduce_by_gcd(int64_t & a, int64_t & b) {
