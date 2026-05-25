@@ -113,7 +113,7 @@ std::optional<sat::Literal> BoundsMapper::try_get_literal_for(OwnedBound const &
 
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
     auto const kind = tm.get_kind(t);
-    if (kind == Kind::UNINTERPRETED_TERM) {
+    if (kind == Kind::UNINTERPRETED_TERM or kind == Kind::ITE_TERM) {
         return {t, Rational{0}};
     }
     if (kind == Kind::ARITH_PRODUCT) {
@@ -138,7 +138,7 @@ bool is_negative(TermRef const ref) {
     auto & tm = ref.manager();
     auto t = ref.term();
     auto const kind = tm.get_kind(t);
-    if (kind == Kind::UNINTERPRETED_TERM) {
+    if (kind == Kind::UNINTERPRETED_TERM or kind == Kind::ITE_TERM) {
         return false;
     }
     if (kind == Kind::ARITH_PRODUCT) {
@@ -155,7 +155,7 @@ term_t negated(TermRef const ref) {
     auto & tm = ref.manager();
     auto t = ref.term();
     auto const kind = tm.get_kind(t);
-    if (kind == Kind::UNINTERPRETED_TERM) {
+    if (kind == Kind::UNINTERPRETED_TERM or kind == Kind::ITE_TERM) {
         return tm.mk_arithmetic_times(tm.mk_rational_constant(-1), t);
     }
     if (kind == Kind::ARITH_PRODUCT) {
@@ -310,7 +310,7 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v)
 void Facade::Impl::internalize_polynomial(term_t const t) {
     assert(not handle_mapper.contains(t));
     // Ensure all variables are internalized, then create a new handle for this polynomial
-    auto process_var = [this](term_t v) {
+    auto process_var = [this](term_t const v) {
         if (not handle_mapper.contains(v)) {
             auto const handle = simplex.declare_var();
             handle_mapper.new_entry(v, handle);
@@ -330,7 +330,7 @@ void Facade::Impl::internalize_polynomial(term_t const t) {
                     term_t const var = tm.var_of_product(arg);
                     auto const handle = handle_mapper.get_handle_for(var);
                     poly.add_term(handle, tm.coeff_of_product(arg));
-                } else if (tm.is_uninterpreted_constant(arg)) {
+                } else if (tm.is_uninterpreted_constant(arg) or tm.is_ite(arg)) {
                     process_var(arg);
                     auto const handle = handle_mapper.get_handle_for(arg);
                     poly.add_term(handle, Rational{1});
@@ -338,13 +338,14 @@ void Facade::Impl::internalize_polynomial(term_t const t) {
                     SHOULD_BE_UNREACHABLE;
                 }
             }
-            auto poly_handle = simplex.declare_polynomial(std::move(poly));
+            auto const poly_handle = simplex.declare_polynomial(std::move(poly));
             handle_mapper.new_entry(t, poly_handle);
             return;
         }
         case Kind::ARITH_PRODUCT:
             return process_product(t);
         case Kind::UNINTERPRETED_TERM:
+        case Kind::ITE_TERM:
             return process_var(t);
         default:
             SHOULD_BE_UNREACHABLE;

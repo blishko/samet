@@ -82,12 +82,12 @@ TheoryModule::TheoryModule(TermManager & tm) : pimpl(std::make_unique<Impl>(tm))
 
 TheoryModule::~TheoryModule() = default;
 
-void TheoryModule::declare_atom(terms::term_t const t, sat::Variable const v) {
+void TheoryModule::declare_atom(term_t const t, sat::Variable const v) {
     VERIFY(not is_negated(t));
     pimpl->declare_atom(t, v);
 }
 
-void TheoryModule::new_variable(terms::term_t t) {
+void TheoryModule::new_variable(const term_t t) {
     pimpl->new_variable(t);
 }
 

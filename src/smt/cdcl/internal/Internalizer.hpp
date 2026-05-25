@@ -12,6 +12,7 @@ class InternalizerDelegate {
 public:
     virtual sat::Literal notify_new_theory_atom(terms::term_t) = 0;
     virtual void notify_new_variable(terms::term_t) = 0;
+    virtual void notify_new_ite(terms::term_t) = 0;
     virtual sat::Literal notify_new_complex_bool_term(terms::term_t) = 0;
     virtual sat::Literal get_sat_literal(terms::term_t) = 0;
     virtual void assert_clause(sat::Clause const &) = 0;

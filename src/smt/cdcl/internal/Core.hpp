@@ -39,6 +39,7 @@ private:
         sat::Literal notify_new_complex_bool_term(terms::term_t) override;
         sat::Literal get_sat_literal(terms::term_t) override;
         void notify_new_variable(terms::term_t) override;
+        void notify_new_ite(terms::term_t) override;
         void assert_clause(sat::Clause const &) override;
         ~InternalizerAdapter() override = default;
     private:

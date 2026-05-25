@@ -22,7 +22,8 @@ void InternalizerConfig::visit(term_t const term) {
             delegate.notify_new_variable(term);
             return;
         case Kind::ITE_TERM:
-            TODO;
+            delegate.notify_new_ite(term);
+            return;
         case Kind::APP_TERM:
             TODO;
         case Kind::EQ_TERM:

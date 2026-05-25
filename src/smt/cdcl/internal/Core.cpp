@@ -73,4 +73,36 @@ void Core::InternalizerAdapter::notify_new_variable(term_t const t) {
     }
 }
 
+void Core::InternalizerAdapter::notify_new_ite(term_t const t) {
+    auto & tm = core.tm;
+    if (tm.has_bool_type(t)) {
+        TODO;
+    } else {
+        auto const & args = tm.get_args(t);
+        VERIFY(args.size() == 3);
+        term_t const condition = args[0];
+        VERIFY(tm.has_bool_type(condition));
+        VERIFY(tm.get_kind(condition) != Kind::CONSTANT_TERM);
+        term_t const true_value = args[1];
+        term_t const false_value = args[2];
+        term_t const true_branch_leq = tm.mk_arithmetic_leq(t, true_value);
+        term_t const true_branch_geq = tm.mk_arithmetic_geq(t, true_value);
+        term_t const false_branch_leq = tm.mk_arithmetic_leq(t, false_value);
+        term_t const false_branch_geq = tm.mk_arithmetic_geq(t, false_value);
+        sat::Literal true_branch_leq_literal = notify_new_theory_atom(true_branch_leq);
+        sat::Literal true_branch_geq_literal = notify_new_theory_atom(true_branch_geq);
+        sat::Literal false_branch_leq_literal = notify_new_theory_atom(false_branch_leq);
+        sat::Literal false_branch_geq_literal = notify_new_theory_atom(false_branch_geq);
+        sat::Literal condition_literal = get_sat_literal(condition);
+        // c -> true_branch
+        assert_clause(sat::Clause{{~condition_literal, true_branch_leq_literal}});
+        assert_clause(sat::Clause{{~condition_literal, true_branch_geq_literal}});
+        // ~c-> false_branch
+        assert_clause(sat::Clause{{condition_literal, false_branch_leq_literal}});
+        assert_clause(sat::Clause{{condition_literal, false_branch_geq_literal}});
+        // TODO: Allow SAT solver to set dependency/preference relation between variables
+        //       We want to say that the condition variable should be decided before any of the branch variables
+    }
+}
+
 } // namespace
