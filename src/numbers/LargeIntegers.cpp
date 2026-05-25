@@ -1,9 +1,17 @@
 #include "LargeIntegers.hpp"
 
+#include <numbers/Utils.hpp>
+
+#include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
 #include <cassert>
 #include <stack>
+
+#if defined(__SIZEOF_INT128__)
+#else
+    static_assert(false, "No support for 128-bit integer types");
+#endif
 
 namespace samet {
 
@@ -53,7 +61,7 @@ LargeInteger * LargeInteger::copy() const {
 
 
 void LargeInteger::release(LargeInteger * value) {
-    assert(value);
+    VERIFY(value);
     pool.release(value);
 }
 
@@ -81,17 +89,15 @@ void LargeInteger::set(int64_t const value) {
     limbs.clear();
     this->negative = (value < 0);
     if (value == 0) { return; }
-    uint64_t const absolute_value = value == std::numeric_limits<int64_t>::min()
-                                        ? (static_cast<uint64_t>(1) << 63)
-                                        : static_cast<uint64_t>(value < 0 ? -value : value);
-    limbs.push_back(absolute_value);
+    uint64_t const abs_val = absolute_value(value);
+    limbs.push_back(abs_val);
 }
 
 LargeInteger & LargeInteger::operator+=(int64_t const rhs) {
     if (rhs == 0) { return *this; }
 
     bool const rhs_negative = rhs < 0;
-    uint64_t const abs_rhs = rhs == INT64_MIN ? static_cast<uint64_t>(1) << 63 : (rhs_negative ? -rhs : rhs);
+    uint64_t const abs_rhs = absolute_value(rhs);
 
     if (limbs.empty()) {
         assert(abs_rhs != 0);
@@ -156,8 +162,32 @@ LargeInteger & LargeInteger::operator+=(LargeInteger const & rhs) {
     TODO;
 }
 
-LargeInteger & LargeInteger::operator*=(int64_t rhs) {
-    TODO;
+LargeInteger & LargeInteger::operator*=(int64_t const rhs) {
+    if (rhs == 0 or is_zero()) {
+        limbs.clear();
+        negative = false;
+        return *this;
+    }
+
+    bool const rhs_negative = rhs < 0;
+
+    uint64_t const factor = absolute_value(rhs);
+    __uint128_t carry = 0;
+
+    for (uint64_t & limb : limbs) {
+        __uint128_t const prod = static_cast<__uint128_t>(limb) * factor + carry;
+        limb = static_cast<uint64_t>(prod); // Lower 64-bits
+        carry = prod >> 64; // Upper 64-bits
+    }
+
+    if (carry != 0) {
+        limbs.push_back(static_cast<uint64_t>(carry));
+    }
+
+    negative ^= rhs_negative;
+    VERIFY(not limbs.empty() and limbs.back() != 0);
+
+    return *this;
 }
 
 LargeInteger & LargeInteger::operator*=(LargeInteger const & rhs) {
@@ -165,11 +195,29 @@ LargeInteger & LargeInteger::operator*=(LargeInteger const & rhs) {
 }
 
 bool LargeInteger::fits_small() const {
-    TODO;
+    if (limbs.empty()) { return true; }
+    if (limbs.size() > 1) { return false; }
+    uint64_t const x = limbs[0];
+    if (not negative) {
+        return x <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    }
+
+    // negative case: allow up to INT64_MIN magnitude
+    return x <= static_cast<uint64_t>(1) + static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
 }
 
 int64_t LargeInteger::to_small() const {
-    TODO;
+    if (limbs.empty()) { return 0; }
+    VERIFY(limbs.size() == 1);
+    uint64_t const x = limbs[0];
+    if (not negative) {
+        return static_cast<int64_t>(x);
+    }
+    // Handle INT64_MIN
+    if (x == static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + 1) {
+        return std::numeric_limits<int64_t>::min();
+    }
+    return -static_cast<int64_t>(x);
 }
 
 bool LargeInteger::is_zero() const {

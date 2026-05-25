@@ -44,3 +44,11 @@ TEST(Integers_Addition) {
     ASSERT_NEQ(minus_ten + minus_ten, zero);
     ASSERT_EQ(max_int64 + min_int64 + one, zero);
 }
+
+TEST(Integers_Multiplication) {
+    Integer const small_representation{1000000000000000000};
+    Integer const large_representation = small_representation * Integer{100};
+    Integer const i2a = large_representation * Integer{64};
+    Integer const i2b = small_representation * Integer{6400};
+    EXPECT_EQ(i2a, i2b);
+}
