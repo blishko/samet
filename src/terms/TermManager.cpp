@@ -555,13 +555,14 @@ term_t TermManager::mk_arithmetic_minus(term_t const t1, term_t const t2) {
 term_t TermManager::mk_arithmetic_times(std::span<const term_t> args) {
     Rational constant{1};
     std::optional<term_t> other;
-    for (auto arg : args) {
-        auto kind = get_kind(arg);
+    for (auto const arg : args) {
+        auto const kind = get_kind(arg);
         if (kind == Kind::ARITH_CONSTANT) {
             constant *= arithmetic_constant_value(arg);
             continue;
         }
-        if (kind == Kind::UNINTERPRETED_TERM) {
+        if (kind == Kind::UNINTERPRETED_TERM or kind == Kind::ITE_TERM) {
+            VERIFY(get_type(arg) == type_t::real_type());
             if (other) {
                 TODO; // Nonlinear expression
             }
