@@ -6,6 +6,8 @@
 namespace samet::smt::cdcl::internal {
 
 Result Core::check_sat(std::vector<term_t> const & formulae) {
+    auto true_literal = boolean_module->new_bool_term(tm.get_true_term());
+    boolean_module->assert_clause(sat::Clause{{true_literal}});
     internalizer->internalize(formulae);
     for (term_t const fla : formulae) {
         boolean_module->assert_clause(sat::Clause{{boolean_module->get_sat_literal(fla)}});

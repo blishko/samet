@@ -21,7 +21,7 @@ public:
 private:
     std::unordered_map<terms::term_t, sat::Variable> term_to_sat_var;
     std::vector<sat::Clause> clauses;
-    sat::index_t next_free_var_index {1};
+    sat::index_t next_free_var_index {0};
     sat::ExternalSolver solver;
 
 };

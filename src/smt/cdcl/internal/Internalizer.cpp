@@ -12,7 +12,7 @@ void InternalizerConfig::visit(term_t const term) {
     auto const kind = tm.get_kind(term);
     switch (kind) {
         case Kind::CONSTANT_TERM:
-            if (term != tm.get_true_term()) {
+            if (positive_term(term) != tm.get_true_term()) {
                 throw std::logic_error("Unhandled constant term in internalizer");
             }
             return;
