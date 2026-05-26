@@ -3,6 +3,10 @@
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <string_view>
+
+using namespace std::literals::string_view_literals;
+
 namespace samet::frontend::smt {
 
 bool FunctionTable::contains(std::string const & name) const {
@@ -45,6 +49,10 @@ terms::term_t SemanticContext::get_term_for_symbol(std::string const & symbol) {
     if (auto const maybe_term = let_records.get(symbol)) {
         return maybe_term.value();
     }
+    // check built-in symbols
+    // TODO: Make an abstraction?
+    if (symbol == "true"sv) { return term_manager.get_true_term(); }
+    if (symbol == "false"sv) { return term_manager.get_false_term(); }
     // check declared identifiers
     if (function_table.contains(symbol)) {
         return function_table.get(symbol).symbol_term;
