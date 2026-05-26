@@ -7,6 +7,27 @@
 
 using namespace samet::frontend::smt;
 
+TEST(SMT_LIB_SmokeTest_SAT) {
+    std::istringstream script{R"(
+    (set-logic QF_LRA)(assert true)(check-sat)
+    )"
+    };
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    EXPECT_EQ(out.str(), "sat\n");
+}
+
+TEST(SMT_LIB_SmokeTest_UNSAT) {
+    std::istringstream script{R"(
+    (set-logic QF_LRA)(assert false)(check-sat)
+    )"
+    };
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    EXPECT_EQ(out.str(), "unsat\n");
+
+}
+
 TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
     std::istringstream script{R"(
     (set-logic QF_LRA)
