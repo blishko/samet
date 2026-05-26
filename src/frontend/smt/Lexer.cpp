@@ -3,6 +3,7 @@
 #include <utils/Macros.hpp>
 
 #include <cctype>
+#include <cstring>
 
 namespace samet::frontend::smt {
 

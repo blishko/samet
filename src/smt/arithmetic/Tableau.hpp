@@ -4,6 +4,9 @@
 #include "Handle.hpp"
 #include "Polynomial.hpp"
 
+#include <memory>
+#include <vector>
+
 namespace samet::smt::arithmetic {
 
 class Tableau {

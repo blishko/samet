@@ -9,6 +9,7 @@
 #include <utils/Todo.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <numeric>
 
 namespace samet {

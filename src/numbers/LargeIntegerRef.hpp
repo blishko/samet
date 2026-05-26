@@ -1,6 +1,7 @@
 #ifndef LARGEINTEGERREF_HPP
 #define LARGEINTEGERREF_HPP
 
+#include <cstdint>
 #include <vector>
 
 namespace samet {

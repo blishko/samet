@@ -5,6 +5,7 @@
 #include <utils/Macros.hpp>
 
 #include <ranges>
+#include <utility>
 
 namespace samet::sat::internal {
 ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {

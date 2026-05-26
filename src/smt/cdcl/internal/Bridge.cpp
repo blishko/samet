@@ -4,6 +4,7 @@
 #include <utils/Todo.hpp>
 
 #include <algorithm>
+#include <utility>
 
 namespace samet::smt::cdcl::internal {
 

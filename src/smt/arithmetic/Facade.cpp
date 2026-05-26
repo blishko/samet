@@ -9,6 +9,7 @@
 
 #include <print>
 #include <unordered_map>
+#include <utility>
 
 namespace samet::smt::arithmetic {
 

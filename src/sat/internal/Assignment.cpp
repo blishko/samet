@@ -1,5 +1,7 @@
 #include "Assignment.hpp"
 
+#include <algorithm>
+
 namespace samet::sat::internal {
 void Assignment::new_var() {
     this->assignment.push_back(Value::NONE);
