@@ -64,14 +64,17 @@ struct OK {
 class BoundsTracking {
 public:
     using Conflict = Simplex::Conflict;
-    using InsertionResult = std::variant<Conflict, OK>;
+    using NewBoundResult = Simplex::NewBoundResult;
+    using BoundId = Simplex::BoundId;
     void notify_new_var();
-    InsertionResult try_add_bound(Handle h, Bound b);
+    NewBoundResult try_add_bound(Handle h, Bound b);
     template<typename TFun> void for_each_unprocessed_bound(TFun && fun) const;
     void mark_all_bounds_processed() { next_unprocessed_bound = bound_trace.size(); }
     [[nodiscard]] Bound const * get_lower_bound(Handle var) const;
     [[nodiscard]] Bound const * get_upper_bound(Handle var) const;
     [[nodiscard]] bool has_any_bound(Handle var) const;
+    [[nodiscard]] BoundId get_lower_bound_id(Handle var) const;
+    [[nodiscard]] BoundId get_upper_bound_id(Handle var) const;
     void make_checkpoint();
     void backtrack_to_last_checkpoint();
 private:
@@ -98,8 +101,7 @@ void BoundsTracking::make_checkpoint() {
 }
 
 void BoundsTracking::backtrack_to_last_checkpoint() {
-    assert(not checkpoints.empty()); // Or should we just go back to clean state?
-    if (checkpoints.empty()) { return; }
+    VERIFY(not checkpoints.empty());
     auto const checkpoint = checkpoints.back();
     checkpoints.pop_back();
     next_unprocessed_bound = checkpoint.next_unprocessed_bound;
@@ -108,34 +110,35 @@ void BoundsTracking::backtrack_to_last_checkpoint() {
         auto const & bound = bound_trace.back();
         auto & var_bounds = bounds_per_var[as_id(bound.handle)];
         auto & bound_stack = bound.b.is_lower() ? var_bounds.first : var_bounds.second;
-        assert(not bound_stack.empty());
+        VERIFY(not bound_stack.empty());
         bound_stack.pop_back();
         // TODO: Callback to variables with no bounds?
         bound_trace.pop_back();
     }
 }
 
-BoundsTracking::InsertionResult BoundsTracking::try_add_bound(Handle h, Bound b) {
+BoundsTracking::NewBoundResult BoundsTracking::try_add_bound(Handle h, Bound b) {
     auto const boundIndex = bound_trace.size();
     bool const is_lower = b.type == BoundType::LOWER;
-    assert(as_id(h) < bounds_per_var.size());
+    VERIFY(as_id(h) < bounds_per_var.size());
     auto & boundStack = is_lower ? bounds_per_var[as_id(h)].first : bounds_per_var[as_id(h)].second;
     if (not boundStack.empty()) {
-        assert(boundStack.back() < bound_trace.size());
+        VERIFY(boundStack.back() < bound_trace.size());
         auto const & other = bound_trace[boundStack.back()].b;
-        if (is_stronger_than(other, b)) { return OK{OK::Reason::IGNORED_BECAUSE_STRONGER_EXISTS}; }
-    }
-    auto const & otherBoundStack = is_lower ? bounds_per_var[as_id(h)].second : bounds_per_var[as_id(h)].first;
-    if (not otherBoundStack.empty()) {
-        assert(otherBoundStack.back() < bound_trace.size());
-        auto const & other = bound_trace[otherBoundStack.back()].b;
-        auto const & lower = is_lower ? b : other;
-        auto const & upper = is_lower ? other : b;
-        if (in_conflict(lower, upper)) { return Conflict{{OwnedBound{h, b}, OwnedBound{h,other}}}; }
+        if (is_stronger_than(other, b)) { return {.maybeBid = std::nullopt, .maybeConflict = std::nullopt}; }
     }
     bound_trace.push_back({h, std::move(b)});
     boundStack.push_back(boundIndex);
-    return OK{OK::Reason::INSERTED};
+    auto const & otherBoundStack = is_lower ? bounds_per_var[as_id(h)].second : bounds_per_var[as_id(h)].first;
+    if (not otherBoundStack.empty()) {
+        VERIFY(otherBoundStack.back() < bound_trace.size());
+        auto const other_id = otherBoundStack.back();
+        auto const & other = bound_trace[other_id].b;
+        auto const & lower = is_lower ? b : other;
+        auto const & upper = is_lower ? other : b;
+        if (in_conflict(lower, upper)) { return {.maybeBid = boundIndex, .maybeConflict = Conflict{{other_id}}}; }
+    }
+    return {.maybeBid = boundIndex, .maybeConflict = std::nullopt};
 }
 
 template<typename TFun> void BoundsTracking::for_each_unprocessed_bound(TFun && fun) const {
@@ -144,6 +147,20 @@ template<typename TFun> void BoundsTracking::for_each_unprocessed_bound(TFun && 
     while (i < bound_trace.size()) {
         fun(bound_trace[i++]);
     }
+}
+
+BoundsTracking::BoundId BoundsTracking::get_lower_bound_id(Handle const var) const {
+    auto const & bounds = this->bounds_per_var[as_id(var)];
+    auto const & lower_bounds = bounds.first;
+    VERIFY(not lower_bounds.empty());
+    return lower_bounds.back();
+}
+
+BoundsTracking::BoundId BoundsTracking::get_upper_bound_id(Handle const var) const {
+    auto const & bounds = this->bounds_per_var[as_id(var)];
+    auto const & upper_bounds = bounds.second;
+    VERIFY(not upper_bounds.empty());
+    return upper_bounds.back();
 }
 
 Bound const * BoundsTracking::get_lower_bound(Handle const var) const {
@@ -228,11 +245,11 @@ void Assignment::restore_checkpoint() {
 }
 
 struct Simplex::Impl {
+    using NewBoundResult = Simplex::NewBoundResult;
     Handle declare_var();
     Handle declare_polynomial(Polynomial<Handle>);
 
-    /// Returns false on conflict; TODO: Strong type?
-    bool add_bound(Handle, Bound);
+    NewBoundResult add_bound(Handle, Bound);
 
     void make_checkpoint();
 
@@ -299,7 +316,7 @@ Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
     return h;
 }
 
-bool Simplex::Impl::add_bound(Handle const h, Bound b) {
+Simplex::NewBoundResult Simplex::Impl::add_bound(Handle const h, Bound b) {
     TRACE("simplex", std::format("Adding bound h{} {}", h.id(), b));
     if (tableau.is_quasibasic(h)) {
         assert(not bounds_tracking.has_any_bound(h));
@@ -307,11 +324,12 @@ bool Simplex::Impl::add_bound(Handle const h, Bound b) {
         recompute_value(h);
     }
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
-    if (auto * conflict = std::get_if<Conflict>(&res)) {
-        maybeConflict = std::move(*conflict);
-        return false;
+    if (res.maybeConflict) {
+        VERIFY(res.maybeBid);
+        maybeConflict = res.maybeConflict;
+        maybeConflict->participants.push_back(*res.maybeBid);
     }
-    return true;
+    return res;
 }
 
 Delta const & Simplex::Impl::get_value(Handle const var) const {
@@ -461,21 +479,21 @@ Simplex::Result Simplex::Impl::try_fix_broken_vars() {
 }
 
 void Simplex::Impl::compute_conflict_from_row(Handle const var) {
-    assert(tableau.is_basic(var));
+    VERIFY(tableau.is_basic(var));
     assert(is_out_of_bounds(var));
-    assert(not maybeConflict);
+    VERIFY(not maybeConflict);
+    auto const & row_poly = tableau.get_row_polynomial(var);
     Conflict conflict;
+    conflict.participants.reserve(row_poly.size() + 1);
     bool const row_below_lower_bound = is_below_lower_bound(var);
-    for (auto const & [coeff, col_var] : tableau.get_row_polynomial(var)) {
+    for (auto const & [coeff, col_var] : row_poly) {
         bool const coeff_positive = is_positive(coeff);
         bool const take_upper_bound = (row_below_lower_bound == coeff_positive);
-        auto const maybe_bound = take_upper_bound ? bounds_tracking.get_upper_bound(col_var) : bounds_tracking.get_lower_bound(col_var);
-        assert(maybe_bound);
-        conflict.participants.push_back(OwnedBound{col_var, *maybe_bound});
+        auto const bound_id = take_upper_bound ? bounds_tracking.get_upper_bound_id(col_var) : bounds_tracking.get_lower_bound_id(col_var);
+        conflict.participants.push_back(bound_id);
     }
-    auto const maybe_row_bound = row_below_lower_bound ? bounds_tracking.get_lower_bound(var) : bounds_tracking.get_upper_bound(var);
-    assert(maybe_row_bound);
-    conflict.participants.push_back(OwnedBound{var, *maybe_row_bound});
+    auto const row_bound_id = row_below_lower_bound ? bounds_tracking.get_lower_bound_id(var) : bounds_tracking.get_upper_bound_id(var);
+    conflict.participants.push_back(row_bound_id);
     maybeConflict = std::move(conflict);
 }
 
@@ -527,20 +545,20 @@ Handle Simplex::declare_var() { return impl->declare_var(); }
 
 Handle Simplex::declare_polynomial(Polynomial<Handle> poly) { return impl->declare_polynomial(std::move(poly)); }
 
-void Simplex::add_nonstrict_lower_bound(Handle h, Rational v) {
-    impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::NONSTRICT, std::move(v)});
+Simplex::NewBoundResult Simplex::add_nonstrict_lower_bound(Handle h, Rational v) {
+    return impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::NONSTRICT, std::move(v)});
 }
 
-void Simplex::add_nonstrict_upper_bound(Handle h, Rational v) {
-    impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::NONSTRICT, std::move(v)});
+Simplex::NewBoundResult Simplex::add_nonstrict_upper_bound(Handle h, Rational v) {
+    return impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::NONSTRICT, std::move(v)});
 }
 
-void Simplex::add_strict_lower_bound(Handle h, Rational v) {
-    impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::STRICT, std::move(v)});
+Simplex::NewBoundResult Simplex::add_strict_lower_bound(Handle h, Rational v) {
+    return impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::STRICT, std::move(v)});
 }
 
-void Simplex::add_strict_upper_bound(Handle h, Rational v) {
-    impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::STRICT, std::move(v)});
+Simplex::NewBoundResult Simplex::add_strict_upper_bound(Handle h, Rational v) {
+    return impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::STRICT, std::move(v)});
 }
 
 void Simplex::make_checkpoint() { return impl->make_checkpoint(); }

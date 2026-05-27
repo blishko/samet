@@ -13,8 +13,18 @@
 namespace samet::smt::arithmetic {
 class Simplex {
 public:
+    using BoundId = std::size_t;
     struct Conflict {
-        std::vector<OwnedBound> participants;
+        std::vector<BoundId> participants;
+    };
+    /** Result for the operation of asserting new bound
+     * - If stronger bound already exists, new bound is ignored (no bound id)
+     * - If bound has been accepted without detecting conflict, bound id is returned
+     * - If we can prove the new bound is in conflict with existing bounds, the existing bounds are returned
+     **/
+    struct NewBoundResult {
+        std::optional<BoundId> maybeBid;
+        std::optional<Conflict> maybeConflict;
     };
     enum class Result {UNKNOWN, SATISFIABLE, UNSATISFIABLE};
     Simplex();
@@ -27,10 +37,10 @@ public:
     Handle declare_var();
     Handle declare_polynomial(Polynomial<Handle>);
 
-    void add_strict_lower_bound(Handle, Rational);
-    void add_nonstrict_lower_bound(Handle, Rational);
-    void add_strict_upper_bound(Handle, Rational);
-    void add_nonstrict_upper_bound(Handle, Rational);
+    NewBoundResult add_strict_lower_bound(Handle, Rational);
+    NewBoundResult add_nonstrict_lower_bound(Handle, Rational);
+    NewBoundResult add_strict_upper_bound(Handle, Rational);
+    NewBoundResult add_nonstrict_upper_bound(Handle, Rational);
 
     void make_checkpoint();
     void back_track_to_last_checkpoint();

@@ -73,15 +73,35 @@ Handle HandleMapper::get_handle_for(term_t const t) const {
     return term2handle.at(t);
 }
 
+// Keeps track of bounds asserted to Simplex
+class Trace {
+public:
+    void add(sat::Literal const l) { trace.push_back(l);}
+    void make_checkpoint() {checkpoints.push_back(trace.size()); }
+    void backtrack_to_last_checkpoint() {
+        VERIFY(not checkpoints.empty());
+        auto const new_size = checkpoints.back();
+        checkpoints.pop_back();
+        while (trace.size() > new_size) { trace.pop_back(); }
+    }
+    [[nodiscard]]
+    sat::Literal operator[](std::size_t const index) const {
+        VERIFY(index < trace.size());
+        return trace[index];
+    }
+    [[nodiscard]]
+    std::size_t size() const { return trace.size(); }
+private:
+    std::vector<sat::Literal> trace;
+    std::vector<std::size_t> checkpoints;
+};
+
 class BoundsMapper {
 public:
     void add_bound_for(sat::Literal, OwnedBound);
     [[nodiscard]]
     OwnedBound const & get_bound_for(sat::Literal l) const;
-    [[nodiscard]]
-    sat::Literal get_literal_for(OwnedBound const &) const;
-    [[nodiscard]]
-    std::optional<sat::Literal> try_get_literal_for(OwnedBound const &) const;
+
 private:
     std::unordered_map<sat::Literal, OwnedBound> bounds;
 };
@@ -94,22 +114,6 @@ void BoundsMapper::add_bound_for(sat::Literal const l, OwnedBound b) {
 OwnedBound const & BoundsMapper::get_bound_for(sat::Literal const l) const {
     VERIFY(bounds.contains(l));
     return bounds.at(l);
-}
-
-sat::Literal BoundsMapper::get_literal_for(OwnedBound const & bound) const {
-    auto const it = std::find_if(bounds.begin(), bounds.end(), [&](auto const & entry) {
-        return entry.second == bound;
-    });
-    VERIFY(it != bounds.end());
-    return it->first;
-}
-
-std::optional<sat::Literal> BoundsMapper::try_get_literal_for(OwnedBound const & bound) const {
-    auto const it = std::find_if(bounds.begin(), bounds.end(), [&](auto const & entry) {
-        return entry.second == bound;
-    });
-    if (it == bounds.end()) { return std::nullopt; }
-    return it->first;
 }
 
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
@@ -212,6 +216,7 @@ private:
     TermMapper term_mapper;
     HandleMapper handle_mapper;
     BoundsMapper bounds_mapper;
+    Trace trace;
     Simplex simplex;
 };
 
@@ -238,21 +243,32 @@ void Facade::Impl::activate_literal(sat::Literal const l) {
     }
     VERIFY(kind == Kind::ARITH_GE_ATOM);
     auto const & [handle, bound] = bounds_mapper.get_bound_for(l);
+    Simplex::NewBoundResult res;
     if (bound.is_lower()) {
-        if (bound.is_strict()) { simplex.add_strict_lower_bound(handle, bound.value); }
-        else { simplex.add_nonstrict_lower_bound(handle, bound.value); }
+        if (bound.is_strict()) { res = simplex.add_strict_lower_bound(handle, bound.value); }
+        else { res = simplex.add_nonstrict_lower_bound(handle, bound.value); }
     } else {
-        if (bound.is_strict()) { simplex.add_strict_upper_bound(handle, bound.value); }
-        else { simplex.add_nonstrict_upper_bound(handle, bound.value); }
+        if (bound.is_strict()) { res = simplex.add_strict_upper_bound(handle, bound.value); }
+        else { res = simplex.add_nonstrict_upper_bound(handle, bound.value); }
+    }
+    if (res.maybeConflict) {
+        // TODO: Should we propagate somehow information about a conflict?
+    }
+    if (res.maybeBid) {
+        auto const bid = res.maybeBid.value();
+        VERIFY(trace.size() == bid);
+        trace.add(l);
     }
 }
 
 void Facade::Impl::make_checkpoint() {
     simplex.make_checkpoint();
+    trace.make_checkpoint();
 }
 
 void Facade::Impl::backtrack_to_last_checkpoint() {
     simplex.back_track_to_last_checkpoint();
+    trace.backtrack_to_last_checkpoint();
 }
 
 namespace {
@@ -356,8 +372,9 @@ void Facade::Impl::internalize_polynomial(term_t const t) {
 std::vector<sat::Literal> Facade::Impl::get_conflict() {
     const auto [conflict_bounds] = simplex.get_conflict();
     std::vector<sat::Literal> conflict;
-    std::ranges::transform(conflict_bounds, std::back_inserter(conflict), [&](OwnedBound const & b) {
-        return bounds_mapper.get_literal_for(b);
+    conflict.reserve(conflict_bounds.size());
+    std::ranges::transform(conflict_bounds, std::back_inserter(conflict), [&](Simplex::BoundId bid) {
+        return trace[bid];
     });
     return conflict;
 }
