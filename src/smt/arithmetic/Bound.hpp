@@ -31,7 +31,7 @@ struct OwnedBound {
     Bound b;
 };
 
-inline bool operator==(OwnedBound b1, OwnedBound b2) {
+inline bool operator==(OwnedBound const & b1, OwnedBound const & b2) {
     return b1.handle == b2.handle and b1.b == b2.b;
 }
 
