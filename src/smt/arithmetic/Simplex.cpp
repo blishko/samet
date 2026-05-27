@@ -4,6 +4,7 @@
 #include "Delta.hpp"
 #include "Tableau.hpp"
 
+#include <utils/GenerationSet.hpp>
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 #include <utils/Tracing.hpp>
@@ -173,12 +174,16 @@ public:
 private:
     [[nodiscard]] bool is_known(Handle var) const;
     std::vector<Delta> values;
-    std::vector<Delta> checkpoint_values;
+    std::vector<Delta> last_consistent_values;
+    // Tracks variables for which current value is different from the last consistent value
+    utils::IterableGenerationSet changed_vars;
+
 };
 
 void Assignment::notify_new_var() {
     values.emplace_back();
-    checkpoint_values.emplace_back();
+    last_consistent_values.emplace_back();
+    changed_vars.ensure_domain_size(values.size());
 }
 
 bool Assignment::is_known(Handle const var) const {
@@ -192,26 +197,34 @@ Delta const & Assignment::get_value(Handle const var) const {
 
 Delta const & Assignment::get_checkpoint_value(Handle const var) const {
     assert(is_known(var));
-    return checkpoint_values[as_id(var)];
+    return last_consistent_values[as_id(var)];
 }
 
 void Assignment::set_value(Handle const var, Delta val) {
     assert(is_known(var));
     values[as_id(var)] = std::move(val);
+    changed_vars.insert(as_id(var));
 }
 
 void Assignment::activate_var_with_value(Handle const var, Delta val) {
-    // TODO: Should we store information which variables are active and which no?
-    set_value(var, val);
-    checkpoint_values[as_id(var)] = std::move(val);
+    assert(is_known(var));
+    values[as_id(var)] = val;
+    last_consistent_values[as_id(var)] = std::move(val);
+    // NOTE: We don't add `var` to `changed_vars` as current and las consistent values are the same
 }
 
 void Assignment::make_checkpoint() {
-    checkpoint_values = values;
+    for (auto const & var_id : changed_vars) {
+        last_consistent_values[var_id] = values[var_id];
+    }
+    changed_vars.clear();
 }
 
 void Assignment::restore_checkpoint() {
-    values = checkpoint_values;
+    for (auto const & var_id : changed_vars) {
+        values[var_id] = last_consistent_values[var_id];
+    }
+    changed_vars.clear();
 }
 
 struct Simplex::Impl {
@@ -325,10 +338,8 @@ Simplex::Conflict Simplex::Impl::get_conflict() {
 
 void Simplex::Impl::make_checkpoint() {
     TRACE("simplex", "make_checkpoint()");
-    // TODO: Always enforce these requirements
-    assert(not maybeConflict);
-    assert(broken_vars.empty());
-    assignment.make_checkpoint();
+    VERIFY(not maybeConflict);
+    VERIFY(broken_vars.empty());
     bounds_tracking.make_checkpoint();
 }
 
@@ -336,7 +347,6 @@ void Simplex::Impl::backtrack_to_last_checkpoint() {
     TRACE("simplex", "backtrack_to_last_checkpoint()");
     maybeConflict = std::nullopt;
     broken_vars.clear();
-    assignment.restore_checkpoint();
     bounds_tracking.backtrack_to_last_checkpoint();
     // TODO: Deactivate any rows with no bounds
 }
@@ -387,13 +397,24 @@ Simplex::Result Simplex::Impl::check_satisfiability() {
             }
             return;
         }
-        assert(tableau.is_basic(var)); // Quasibasic variables must be activated on bound assertion
+        VERIFY(tableau.is_basic(var)); // Quasibasic variables must be activated on bound assertion
         if (is_out_of_bounds(var)) {
             mark_as_broken(var);
         }
     });
     bounds_tracking.mark_all_bounds_processed();
-    return try_fix_broken_vars();
+    auto const res = try_fix_broken_vars();
+    switch (res) {
+        case Result::SATISFIABLE:
+            assignment.make_checkpoint();
+            break;
+        case Result::UNSATISFIABLE:
+            assignment.restore_checkpoint();
+            break;
+        default:
+            SHOULD_BE_UNREACHABLE;
+    }
+    return res;
 }
 
 Simplex::Result Simplex::Impl::try_fix_broken_vars() {
@@ -427,7 +448,6 @@ Simplex::Result Simplex::Impl::try_fix_broken_vars() {
     while (true) {
         std::optional<Handle> row_to_fix = pick_row_to_fix();
         if (not row_to_fix) {
-            // TODO: Save consistent assignment now or only when explicit checkpoint is requested?
             return Result::SATISFIABLE;
         }
         assert(is_out_of_bounds(*row_to_fix));
