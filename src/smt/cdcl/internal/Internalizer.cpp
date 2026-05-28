@@ -36,7 +36,7 @@ void InternalizerConfig::visit(term_t const term) {
             assert(std::all_of(args.begin(), args.end(), [&](term_t const t){ return tm.has_bool_type(t); }));
             sat::Literal lit = delegate.notify_new_complex_bool_term(positive_term(term));
             std::vector<sat::Literal> arg_literals;
-            arg_literals.reserve(args.size());
+            arg_literals.reserve(args.size() + 1);
             for (term_t const arg : args) {
                 arg_literals.push_back(delegate.get_sat_literal(arg));
             }
