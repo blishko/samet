@@ -23,6 +23,7 @@ target_sources(libsamet
         smt/cdcl/internal/Bridge.cpp
         smt/cdcl/internal/Core.cpp
         smt/cdcl/internal/Internalizer.cpp
+        smt/cdcl/internal/Preprocessor.cpp
         smt/cdcl/internal/TheoryModule.cpp
         terms/TermHashTable.cpp
         terms/TermManager.cpp
