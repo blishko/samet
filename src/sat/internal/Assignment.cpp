@@ -19,13 +19,13 @@ bool Assignment::has_value(Literal l) const {
 bool Assignment::is_true(Literal l) const {
     assert(l.var().index < var_count());
     auto const value = assignment[l.var().index];
-    return (value == Value::TRUE and not l.is_negated()) or (value == Value::FALSE and l.is_negated());
+    return value != Value::NONE and ((value == Value::FALSE) == l.is_negated());
 }
 
 bool Assignment::is_false(Literal l) const {
     assert(l.var().index < var_count());
     auto const value = assignment[l.var().index];
-    return (value == Value::TRUE and l.is_negated()) or (value == Value::FALSE and not l.is_negated());
+    return value != Value::NONE and ((value == Value::TRUE) == l.is_negated());
 }
 
 void Assignment::set(Literal l) {
