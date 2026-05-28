@@ -518,11 +518,32 @@ term_t TermManager::mk_arithmetic_geq(term_t const t1, term_t const t2)
 {
     // Transform to a form (t >= 0)
     term_t const diff = mk_arithmetic_minus(t1, t2);
-    if (term_table->is_arithmetic_constant(diff))
-    {
+    if (term_table->is_arithmetic_constant(diff)) {
         return term_table->arithmetic_constant_value(diff) >= Rational(0) ? TermTable::true_term : TermTable::false_term;
     }
-    // TODO: Normalize to ensure leading coefficient is +/-1
+    if (is_arithmetic_product(diff)) {
+        auto const & coeff = coeff_of_product(diff);
+        term_t normalized = diff;
+        if (not is_minus_one(coeff)) {
+            auto const var = var_of_product(diff);
+            normalized = is_negative(coeff) ? mk_arithmetic_times(mk_rational_constant(-1), var) : var;
+        }
+        return term_table->arithmetic_geq_zero(normalized);
+    }
+    if (is_arithmetic_polynomial(diff)) {
+        auto const & args = get_args(diff);
+        VERIFY(args.size() >= 2);
+        term_t first_nonconstant_arg = args[0];
+        if (is_arithmetic_constant(first_nonconstant_arg)) {
+            first_nonconstant_arg = args[1];
+        }
+        if (is_arithmetic_product(first_nonconstant_arg) and not is_minus_one(coeff_of_product(first_nonconstant_arg))) {
+            auto const & coeff = coeff_of_product(first_nonconstant_arg);
+            auto const normalizer = abs(coeff).inverse();
+            term_t const normalized_lhs = mk_arithmetic_times(diff, mk_rational_constant(normalizer));
+            return term_table->arithmetic_geq_zero(normalized_lhs);
+        }
+    }
     return term_table->arithmetic_geq_zero(diff);
 }
 
@@ -541,7 +562,7 @@ term_t TermManager::mk_arithmetic_plus(std::span<const term_t> const args) {
 
 term_t TermManager::mk_arithmetic_plus(term_t const t1, term_t const t2) {
     std::array a{t1,t2};
-    return term_table->arithmetic_polynomial(a);
+    return mk_arithmetic_plus(a);
 }
 
 term_t TermManager::mk_arithmetic_minus(term_t const t1, term_t const t2) {

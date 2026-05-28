@@ -52,6 +52,28 @@ TEST(Terms_Arithmetic_Equality) {
     ASSERT_EQ(eq1, eq2);
 }
 
+TEST(Terms_Arithmetic_Inequality) {
+    TermManager manager;
+    auto const zero = manager.mk_rational_constant(0);
+    auto const four = manager.mk_rational_constant(4);
+    auto const five = manager.mk_rational_constant(5);
+    auto const twenty = manager.mk_rational_constant(20);
+    auto const x = manager.mk_uninterpreted_constant(type_t::real_type());
+    auto const poly = manager.mk_arithmetic_plus(twenty, manager.mk_arithmetic_times(x, five));
+    auto const geq1 = manager.mk_arithmetic_geq(poly, zero);
+    auto const geq2 = manager.mk_arithmetic_geq(manager.mk_arithmetic_plus(x, four), zero);
+    EXPECT_EQ(geq1, geq2);
+    auto const gt1 = manager.mk_arithmetic_gt(poly, zero);
+    auto const gt2 = manager.mk_arithmetic_gt(manager.mk_arithmetic_plus(x, four), zero);
+    EXPECT_EQ(gt1, gt2);
+    auto const leq1 = manager.mk_arithmetic_leq(poly, zero);
+    auto const leq2 = manager.mk_arithmetic_leq(manager.mk_arithmetic_plus(x, four), zero);
+    EXPECT_EQ(leq1, leq2);
+    auto const lt1 = manager.mk_arithmetic_lt(poly, zero);
+    auto const lt2 = manager.mk_arithmetic_lt(manager.mk_arithmetic_plus(x, four), zero);
+    EXPECT_EQ(lt1, lt2);
+}
+
 TEST(Terms_Ite_BasicChecks) {
     TermManager manager;
     term_t const x = manager.mk_uninterpreted_constant(type_t::real_type());
