@@ -1,6 +1,7 @@
 #include "TestFramework.hpp"
 
 #include <terms/TermManager.hpp>
+#include <smt/cdcl/internal/Preprocessor.hpp> // TODO: Move to separate module
 
 using namespace samet;
 using namespace samet::terms;
@@ -83,4 +84,75 @@ TEST(Terms_Ite_BasicChecks) {
     term_t const b = manager.mk_boolean_uninterpreted_constant();
     term_t ite = manager.mk_ite(b, x, y);
     EXPECT_TRUE(manager.is_ite(ite));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+///                                 Rewriting
+////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+TEST(Terms_Rewriting_NestedConjunctionRewritten) {
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const nested = tm.mk_binary_and(tm.mk_binary_and(a, b), c);
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
+    ASSERT_EQ(result.size(), 1);
+    term_t const v1 = result[0];
+    auto triple = std::vector{a,b,c};
+    term_t const v2 = tm.mk_and(triple);
+    EXPECT_EQ(v1, v2);
+}
+
+TEST(Terms_Rewriting_NestedDisjunctionRewritten) {
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const nested = tm.mk_binary_or(tm.mk_binary_or(a, b), c);
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
+    ASSERT_EQ(result.size(), 1);
+    term_t const v1 = result[0];
+    auto triple = std::vector{a,b,c};
+    term_t const v2 = tm.mk_or(triple);
+    EXPECT_EQ(v1, v2);
+}
+
+TEST(Terms_Rewriting_InterleavedJunctionsUnchanged_ConjunctionAtTop) {
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const interleaved = tm.mk_binary_and(tm.mk_binary_or(a, b), c);
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({interleaved});
+    ASSERT_EQ(result.size(), 1);
+    EXPECT_EQ(result[0], interleaved);
+}
+
+TEST(Terms_Rewriting_InterleavedJunctionsUnchanged_DisjunctionAtTop) {
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const interleaved = tm.mk_binary_or(tm.mk_binary_and(a, b), c);
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({interleaved});
+    ASSERT_EQ(result.size(), 1);
+    EXPECT_EQ(result[0], interleaved);
+}
+
+TEST(Terms_Rewriting_TwoLevelsOfNestedDisjunctionsRewritten) {
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const d = tm.mk_boolean_uninterpreted_constant();
+    term_t const nested = tm.mk_binary_or(tm.mk_binary_or(tm.mk_binary_or(a, b), c), d);
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
+    ASSERT_EQ(result.size(), 1);
+    term_t const v1 = result[0];
+    auto quadruple = std::vector{a,b,c, d};
+    term_t const v2 = tm.mk_or(quadruple);
+    EXPECT_EQ(v1, v2);
 }
