@@ -152,12 +152,20 @@ bool is_one(Rational const & r) {
     return r.num().is_one() and r.den().is_one();
 }
 
+bool is_minus_one(Rational const & r) {
+    return r.den().is_one() and r.num().is_minus_one();
+}
+
 bool is_positive(Rational const & r) {
     return r.sign() > 0;
 }
 
 bool is_negative(Rational const & r) {
     return r.sign() < 0;
+}
+
+Rational abs(Rational const & r) {
+    return {abs(r.num()), r.den()};
 }
 
 std::string Rational::pp() const {

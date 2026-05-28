@@ -59,5 +59,8 @@ bool is_positive(Rational const &);
 bool is_negative(Rational const &);
 bool is_zero(Rational const &);
 bool is_one(Rational const &);
+bool is_minus_one(Rational const &);
+
+Rational abs(Rational const &);
 } // samet
 #endif // SAMET_RATIONALS_HPP

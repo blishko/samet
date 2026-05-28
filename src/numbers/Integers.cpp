@@ -209,6 +209,10 @@ bool Integer::is_one() const {
     return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == 1;
 }
 
+bool Integer::is_minus_one() const {
+    return std::holds_alternative<Small>(rep) and std::get<Small>(rep).value == -1;
+}
+
 bool Integer::is_even() const {
     return std::visit([](auto const & v) -> bool {
         using T = std::decay_t<decltype(v)>;

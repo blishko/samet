@@ -44,6 +44,7 @@ public:
     // helpers
     [[nodiscard]] bool is_zero() const;
     [[nodiscard]] bool is_one() const;
+    [[nodiscard]] bool is_minus_one() const;
     [[nodiscard]] bool is_even() const;
 
     [[nodiscard]] int sign() const;
