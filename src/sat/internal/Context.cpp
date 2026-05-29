@@ -261,9 +261,12 @@ std::optional<Literal> Context::decide() {
                 return maybeLit;
         }
     }
-    auto const maybeVar = assignment.get_unassigned();
-    if (not maybeVar)
-        return std::nullopt;
+    std::optional<Variable> maybeVar{};
+    while (true) {
+        maybeVar = vsids.propose_variable();
+        if (not maybeVar) { return std::nullopt; }
+        if (not assignment.has_value(*maybeVar)) { break; }
+    }
     auto const var = *maybeVar;
     auto const maybeLit = external_propagator_proxy.cb_decide_polarity(var);
     // TODO: Improve
@@ -300,6 +303,7 @@ void Context::backtrack(dec_lev_t const level) {
     }
     trail.backtrack(level, [this](Literal const lit) {
         assignment.unset(lit);
+        vsids.notify_variable_unassigned(lit.var());
     });
     external_propagator_proxy.notify_backtrack(level);
     // TODO: We don't need to drop the information in implication graph!?
@@ -361,6 +365,7 @@ void Context::add_var(Variable v) {
 void Context::new_var() {
     this->implication_graph.new_var();
     this->assignment.new_var();
+    this->vsids.new_var();
     this->conflict_analysis.new_var();
     this->watchlists.new_var();
 }

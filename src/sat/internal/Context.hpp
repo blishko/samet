@@ -5,11 +5,11 @@
 #include "ClauseAllocator.hpp"
 #include "ClauseDatabase.hpp"
 #include "ConflictAnalysis.hpp"
+#include "DecisionHeuristic.hpp"
 #include "ExternalPropagatorProxy.hpp"
 #include "ImplicationGraph.hpp"
 #include "Trail.hpp"
 #include "Watchlists.hpp"
-
 
 #include <optional>
 #include <queue>
@@ -67,6 +67,7 @@ private:
     clauses::Allocator clause_allocator;
     PropagationQueue propagation_queue;
     Assignment assignment;
+    DecisionHeuristic vsids;
     Watchlists watchlists;
     implication_graph::Graph implication_graph;
     ConflictAnalysis conflict_analysis;
