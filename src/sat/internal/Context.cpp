@@ -4,8 +4,15 @@
 
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
+#include <utils/Tracing.hpp>
 
 #include <ranges>
+
+#ifdef TRACING_ENABLED
+#include <sat/Formatting.hpp>
+
+#include <format>
+#endif
 
 namespace samet::sat::internal {
 
@@ -29,6 +36,7 @@ Result Context::check() {
         }
         auto maybeLiteral = decide();
         if (maybeLiteral.has_value()) {
+            TRACE("sat", std::format("Literal {} picked as the decision at level {}", maybeLiteral.value(), current_decision_level()));
             trail.new_decision_level();
             external_propagator_proxy.notify_new_decision_level();
             process_assigned_literal(maybeLiteral.value(), implication_graph::Reason::from_decision());
