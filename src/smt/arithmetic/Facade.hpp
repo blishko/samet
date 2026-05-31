@@ -20,6 +20,7 @@ public:
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
     std::vector<sat::Literal> get_conflict();
+    std::optional<sat::Literal> decide_polarity(sat::Variable);
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl;

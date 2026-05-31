@@ -19,6 +19,16 @@ namespace samet::smt::arithmetic {
 
 namespace {
 
+std::strong_ordering compare(Delta const & d, Rational const & r) {
+    auto const rational_cmp = d.r() <=> r;
+    if (rational_cmp != std::strong_ordering::equal) {
+        return rational_cmp;
+    }
+    if (d.d().sign() > 0) { return std::strong_ordering::greater; }
+    if (d.d().sign() < 0) { return std::strong_ordering::less; }
+    return std::strong_ordering::equal;
+}
+
   [[nodiscard]] bool is_stronger_than(Bound const & lhs, Bound const & rhs) {
       VERIFY(lhs.type == rhs.type);
       if (lhs.type == BoundType::LOWER) {
@@ -259,6 +269,8 @@ struct Simplex::Impl {
 
     Conflict get_conflict();
 
+    std::strong_ordering compare_var_value_to(Handle v, Rational const &);
+
 private:
     [[nodiscard]] Delta const & get_value(Handle var) const;
     void recompute_value(Handle var);
@@ -275,6 +287,7 @@ private:
     void compute_conflict_from_row(Handle var);
     void pivot(Handle row, Handle col);
     void change_value_by(Handle var, Delta val);
+    void ensure_not_quasi(Handle);
 
     using Bounds = std::vector<Bound>;
     class BrokenVars {
@@ -318,11 +331,7 @@ Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
 
 Simplex::NewBoundResult Simplex::Impl::add_bound(Handle const h, Bound b) {
     TRACE("simplex", std::format("Adding bound h{} {}", h.id(), b));
-    if (tableau.is_quasibasic(h)) {
-        assert(not bounds_tracking.has_any_bound(h));
-        tableau.activate_row(h);
-        recompute_value(h);
-    }
+    ensure_not_quasi(h);
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
     if (res.maybeConflict) {
         VERIFY(res.maybeBid);
@@ -534,6 +543,20 @@ void Simplex::Impl::change_value_by(Handle var, Delta val) {
     }
 }
 
+void Simplex::Impl::ensure_not_quasi(Handle const h) {
+    if (tableau.is_quasibasic(h)) {
+        assert(not bounds_tracking.has_any_bound(h));
+        tableau.activate_row(h);
+        recompute_value(h);
+    }
+}
+
+std::strong_ordering Simplex::Impl::compare_var_value_to(Handle v, Rational const & r) {
+    ensure_not_quasi(v);
+    auto const & d = assignment.get_value(v);
+    return compare(d, r);
+}
+
 // Forwarding methods
 Simplex::Simplex() : impl(std::make_unique<Impl>()) {}
 Simplex::~Simplex() = default;
@@ -569,6 +592,10 @@ Simplex::Result Simplex::check_satisfiability() { return impl->check_satisfiabil
 
 Simplex::Conflict Simplex::get_conflict() {
     return impl->get_conflict();
+}
+
+std::strong_ordering Simplex::compare_var_value_to(Handle const v, Rational const & r) {
+    return impl->compare_var_value_to(v, r);
 }
 
 } //namespace

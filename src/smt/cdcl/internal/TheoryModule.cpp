@@ -22,6 +22,7 @@ struct TheoryModule::Impl {
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
     TheoryModule::Conflict get_conflict();
+    std::optional<sat::Literal> decide_polarity(sat::Variable);
 private:
     TermManager & tm;
     std::vector<term_t> variables;
@@ -78,6 +79,11 @@ TheoryModule::Conflict TheoryModule::Impl::get_conflict() {
     return arithmetic_solver->get_conflict();
 }
 
+std::optional<sat::Literal> TheoryModule::Impl::decide_polarity(sat::Variable const v) {
+    if (not declared.contains(v)) { return std::nullopt; }
+    return arithmetic_solver->decide_polarity(v);
+}
+
 TheoryModule::TheoryModule(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 
 TheoryModule::~TheoryModule() = default;
@@ -113,6 +119,10 @@ Result TheoryModule::check_satisfiability() {
 
 PartialConflictCheckResult TheoryModule::partial_satisfiability_check() {
     return pimpl->partial_satisfiability_check();
+}
+
+std::optional<sat::Literal> TheoryModule::decide_polarity(sat::Variable const v) {
+    return pimpl->decide_polarity(v);
 }
 
 TheoryModule::Conflict TheoryModule::get_conflict() {

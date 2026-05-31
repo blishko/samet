@@ -34,8 +34,8 @@ void Bridge::notify_backtrack(std::size_t const new_level) {
 std::optional<sat::Literal> Bridge::cb_decide() {
     return std::nullopt;
 }
-std::optional<sat::Literal> Bridge::cb_decide_polarity(sat::Variable) {
-    return std::nullopt; // TODO: Consult theory module
+std::optional<sat::Literal> Bridge::cb_decide_polarity(sat::Variable const v) {
+    return theory_module.decide_polarity(v);
 }
 std::optional<sat::Literal> Bridge::cb_propagate() {
     return std::nullopt;

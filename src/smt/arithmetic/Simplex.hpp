@@ -7,6 +7,7 @@
 
 #include <numbers/Rationals.hpp>
 
+#include <compare>
 #include <memory>
 #include <vector>
 
@@ -46,6 +47,8 @@ public:
     void back_track_to_last_checkpoint();
     Result check_satisfiability();
     Conflict get_conflict();
+
+    std::strong_ordering compare_var_value_to(Handle, Rational const &);
 private:
     struct Impl;
     std::unique_ptr<Impl> impl;

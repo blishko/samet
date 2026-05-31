@@ -101,6 +101,7 @@ public:
     void add_bound_for(sat::Literal, OwnedBound);
     [[nodiscard]]
     OwnedBound const & get_bound_for(sat::Literal l) const;
+    OwnedBound const * try_get_bound_for(sat::Literal l) const;
 
 private:
     std::unordered_map<sat::Literal, OwnedBound> bounds;
@@ -114,6 +115,11 @@ void BoundsMapper::add_bound_for(sat::Literal const l, OwnedBound b) {
 OwnedBound const & BoundsMapper::get_bound_for(sat::Literal const l) const {
     VERIFY(bounds.contains(l));
     return bounds.at(l);
+}
+
+OwnedBound const * BoundsMapper::try_get_bound_for(sat::Literal const l) const {
+    auto const it = bounds.find(l);
+    return it == bounds.end() ? nullptr : &it->second;
 }
 
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
@@ -209,6 +215,7 @@ public:
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
     std::vector<sat::Literal> get_conflict();
+    std::optional<sat::Literal> decide_polarity(sat::Variable);
 private:
     void internalize_inequality(term_t t, sat::Variable v);
     void internalize_polynomial(term_t t);
@@ -379,6 +386,29 @@ std::vector<sat::Literal> Facade::Impl::get_conflict() {
     return conflict;
 }
 
+std::optional<sat::Literal> Facade::Impl::decide_polarity(sat::Variable const v) {
+    auto const * positive_bound = bounds_mapper.try_get_bound_for(sat::Literal{v, sat::Sign::POSITIVE});
+    auto const * negative_bound = bounds_mapper.try_get_bound_for(sat::Literal{v, sat::Sign::NEGATIVE});
+    VERIFY((positive_bound == nullptr) == (negative_bound == nullptr));
+    if (not positive_bound) { return std::nullopt; }
+    Handle const var = positive_bound->handle;
+    auto const & value = positive_bound->b.value;
+    assert(value == negative_bound->b.value);
+    VERIFY(positive_bound->b.type != negative_bound->b.type);
+    auto const comparison = simplex.compare_var_value_to(var, value);
+    if (comparison == std::strong_ordering::greater) {
+        // Lower bound is satisfied
+        return positive_bound->b.is_lower() ? sat::Literal{v, sat::Sign::POSITIVE} : sat::Literal{v, sat::Sign::NEGATIVE};
+    }
+    if (comparison == std::strong_ordering::less) {
+        // Upper bound is satisfied
+        return positive_bound->b.is_lower() ? sat::Literal{v, sat::Sign::NEGATIVE} : sat::Literal{v, sat::Sign::POSITIVE};
+    }
+    VERIFY(comparison == std::strong_ordering::equal);
+    // Non-strict bound is satisfied
+    return positive_bound->b.is_strict() ? sat::Literal{v, sat::Sign::NEGATIVE} : sat::Literal{v, sat::Sign::POSITIVE};
+}
+
 Facade::Facade(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 Facade::~Facade() = default;
 
@@ -408,5 +438,9 @@ PartialConflictCheckResult Facade::partial_satisfiability_check() {
 
 std::vector<sat::Literal> Facade::get_conflict() {
     return pimpl->get_conflict();
+}
+
+std::optional<sat::Literal> Facade::decide_polarity(sat::Variable const v) {
+    return pimpl->decide_polarity(v);
 }
 } // namespace

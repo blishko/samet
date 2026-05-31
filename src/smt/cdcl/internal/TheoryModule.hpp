@@ -15,6 +15,7 @@ public:
     ~TheoryModule();
     void declare_atom(terms::term_t, sat::Variable);
     void new_variable(terms::term_t);
+    [[nodiscard]]
     bool is_declared(sat::Variable) const;
 
     void assert_literal(sat::Literal);
@@ -24,6 +25,7 @@ public:
     PartialConflictCheckResult partial_satisfiability_check();
     using Conflict = std::vector<sat::Literal>;
     Conflict get_conflict();
+    std::optional<sat::Literal> decide_polarity(sat::Variable);
 
 
 
