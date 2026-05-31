@@ -60,7 +60,9 @@ bool will_overflow_mul(int64_t const a, int64_t const b) {
 Integer & Integer::operator+=(Integer const & other) {
     Integer & lhs = *this;
     Integer const & rhs = other;
-    if (std::holds_alternative<Small>(lhs.rep) and std::holds_alternative<Small>(rhs.rep)) {
+    bool const is_lhs_small = std::holds_alternative<Small>(lhs.rep);
+    bool const is_rhs_small = std::holds_alternative<Small>(rhs.rep);
+    if (is_lhs_small and is_rhs_small) {
         int64_t const a = std::get<Small>(lhs.rep).value;
         int64_t const b = std::get<Small>(rhs.rep).value;
         if (will_overflow_add(a, b)) {
@@ -71,13 +73,21 @@ Integer & Integer::operator+=(Integer const & other) {
         }
         return lhs;
     }
-    lhs.force_large();
-    auto & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
-    if (std::holds_alternative<Small>(rhs.rep)) {
-        lhs_large += std::get<Small>(rhs.rep).value;
+    if (is_lhs_small) {
+        int64_t const a = std::get<Small>(lhs.rep).value;
+        VERIFY(not is_rhs_small);
+        lhs = rhs;
+        auto & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
+        lhs_large += a;
     } else {
-        lhs_large += std::get<LargeIntegerRef>(rhs.rep);
+        auto & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
+        if (is_rhs_small) {
+            lhs_large += std::get<Small>(rhs.rep).value;
+        } else {
+            lhs_large += std::get<LargeIntegerRef>(rhs.rep);
+        }
     }
+    auto const & lhs_large = std::get<LargeIntegerRef>(lhs.rep);
     if (lhs_large.fits_small()) {
         int64_t const v = lhs_large.to_small();
         lhs.rep = Small{v};
