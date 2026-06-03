@@ -23,7 +23,7 @@ public:
         watches.emplace_back();
     }
 
-    void watch(clauses::ClauseRef clause_ref, Literal first, Literal second) {
+    void watch(clauses::ClauseRef const clause_ref, Literal const first, Literal const second) {
         assert(watches.size() > std::max(first.index(), second.index()));
         watches[first.index()].emplace_back(Watch{clause_ref, second});
         watches[second.index()].emplace_back(Watch{clause_ref, first});

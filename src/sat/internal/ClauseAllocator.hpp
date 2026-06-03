@@ -10,6 +10,7 @@ namespace samet::sat::internal::clauses {
 
 struct ClauseRef {
     uint32_t offset;
+    auto operator<=>(const ClauseRef &) const = default;
 };
 
 class Allocator {
