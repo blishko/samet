@@ -34,6 +34,9 @@ Result Context::check() {
         if (res != Result::UNKNOWN) {
             continue;
         }
+        if (current_decision_level() == 0) {
+            remove_satisfied_clauses();
+        }
         auto maybeLiteral = decide();
         if (maybeLiteral.has_value()) {
             TRACE("sat", std::format("Literal {} picked as the decision at level {}", maybeLiteral.value(), current_decision_level()));
@@ -204,8 +207,7 @@ Context::NextAction Context::process_external_clause(Clause clause) {
     VERIFY(not clause.is_empty());
     // TODO: Ensure the clause is normalized
     // TODO: Unify with add_original_clause?
-    NextAction next_action = NextAction::UNDEF;
-    auto const tag = ClauseTag::ORIGINAL; // TODO: Enable forgettable external clauses
+    auto const tag = clauses::ClauseTag::ORIGINAL; // TODO: Enable forgettable external clauses
     auto const maybe_min_level_where_satisfied = [&] {
         std::optional<dec_lev_t> satisfied_at = std::nullopt;
         for (Literal l : clause) {
@@ -282,18 +284,18 @@ Result Context::process_conflict(Conflict conflict) {
     auto [backtrack_level, learnt_clause] = conflict_analysis.analyze_conflict(conflict);
 
     if (learnt_clause.is_empty()) {
-        assert(backtrack_level == 0);
-        assert(trail.current_decision_level() == 0);
+        VERIFY(backtrack_level == 0);
+        VERIFY(trail.current_decision_level() == 0);
         return Result::UNSAT;
     }
     backtrack(backtrack_level);
 
-    Literal assigned_lit = learnt_clause[0];
-    assert(not assignment.has_value(assigned_lit));
+    Literal const assigned_lit = learnt_clause[0];
+    VERIFY(not assignment.has_value(assigned_lit));
     implication_graph::Reason const reason = [&]() {
         if (learnt_clause.size() == 1) { return implication_graph::Reason::from_unit_clause(); }
         clauses::ClauseRef const cref = allocate_clause(std::move(learnt_clause));
-        attach_clause(cref, ClauseTag::LEARNT);
+        attach_clause(cref, clauses::ClauseTag::LEARNT);
         return implication_graph::Reason::from_clause(cref);
     }();
     process_assigned_literal(assigned_lit, reason);
@@ -335,7 +337,7 @@ Result Context::add_original_clause(Clause clause) {
     if (literals.size() == 1) {
         process_assigned_literal(literals[0], implication_graph::Reason::from_unit_clause());
     } else {
-        attach_clause(allocate_clause(Clause{std::move(literals)}), ClauseTag::ORIGINAL);
+        attach_clause(allocate_clause(Clause{std::move(literals)}), clauses::ClauseTag::ORIGINAL);
     }
     return Result::UNKNOWN;
 }
@@ -344,20 +346,17 @@ clauses::ClauseRef Context::allocate_clause(Clause clause) {
     return clause_allocator.allocate_clause(std::move(clause));
 }
 
-void Context::attach_clause(clauses::ClauseRef const ref, ClauseTag const tag) {
+void Context::attach_clause(clauses::ClauseRef const ref, clauses::ClauseTag const tag) {
     auto const & clause = clause_allocator.get(ref);
     VERIFY(clause.size() >= 2);
-    Literal const first = clause[0];
-    Literal const second = clause[1];
-    switch (tag) {
-        case ClauseTag::ORIGINAL:
-            clause_database.add_input_clause(ref);
-            break;
-        case ClauseTag::LEARNT:
-            clause_database.add_learnt_clause(ref);
-            break;
-    }
-    watchlists.watch(ref, first, second);
+    clause_database.add_clause(ref, tag);
+    watchlists.watch(ref, clause[0], clause[1]);
+}
+
+void Context::detach_clause(clauses::ClauseRef const cref) {
+    auto const & clause = clause_allocator.get(cref);
+    VERIFY(clause.size() >= 2);
+    watchlists.unwatch(cref, clause[0], clause[1]);
 }
 
 void Context::add_var(Variable v) {
@@ -373,6 +372,16 @@ void Context::new_var() {
     this->watchlists.new_var();
 }
 
-
-
+void Context::remove_satisfied_clauses() {
+    auto is_satisfied = [this](clauses::ClauseRef const cref) {
+        auto const & clause = clause_allocator.get(cref);
+        return std::ranges::any_of(clause, [this](Literal const l) { return assignment.is_true(l); });
+    };
+    clause_database.delete_clauses([&](clauses::ClauseRef const cref) {
+        bool const should_delete = is_satisfied(cref);
+        if (should_delete) { detach_clause(cref); }
+        return should_delete;
+    });
 }
+
+} // namespace samet::sat::internal

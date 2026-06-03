@@ -56,12 +56,14 @@ private:
     Result process_conflict(Conflict);
     void backtrack(dec_lev_t);
 
-    enum struct ClauseTag {ORIGINAL, LEARNT};
     clauses::ClauseRef allocate_clause(Clause);
-    void attach_clause(clauses::ClauseRef, ClauseTag);
+    void attach_clause(clauses::ClauseRef, clauses::ClauseTag);
+    void detach_clause(clauses::ClauseRef);
 
     void add_var(Variable v);
     void new_var();
+
+    void remove_satisfied_clauses();
 
     clauses::Database clause_database;
     clauses::Allocator clause_allocator;

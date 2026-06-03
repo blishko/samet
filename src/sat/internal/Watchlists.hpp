@@ -29,6 +29,13 @@ public:
         watches[second.index()].emplace_back(Watch{clause_ref, first});
     }
 
+    void unwatch(clauses::ClauseRef const clause_ref, Literal const first, Literal const second) {
+        assert(watches.size() > std::max(first.index(), second.index()));
+        auto const first_erased = std::erase_if(watches[first.index()], [clause_ref](Watch const & watch){ return watch.clause_ref == clause_ref; });
+        auto const second_erased = std::erase_if(watches[second.index()], [clause_ref](Watch const & watch){ return watch.clause_ref == clause_ref; });
+        VERIFY(first_erased == 1 and second_erased == 1);
+    }
+
     /// List of clauses watching for falsification of this literal
     /// This means they contain this literal
     std::vector<Watch> & watched_by(Literal const lit) {
