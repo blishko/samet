@@ -25,6 +25,17 @@ void FunctionTable::insert(FunctionDeclaration declaration) {
     VERIFY(inserted);
 }
 
+FunctionTemplate const & FunctionTemplates::get(std::string const & name) const {
+    auto const it = templates.find(name);
+    VERIFY(it != templates.end());
+    return it->second;
+}
+
+void FunctionTemplates::insert(std::string const & name, FunctionTemplate && templ) {
+    auto [_,inserted] = templates.insert({name, std::move(templ)});
+    VERIFY(inserted);
+}
+
 terms::term_t SemanticContext::mk_numeral(std::string const & numeric_string) {
     return term_manager.mk_integer_constant(numeric_string);
 }
@@ -41,6 +52,9 @@ terms::term_t SemanticContext::resolve_term(std::string const & name, std::vecto
         }
         TODO;
     }
+    if (function_templates.has(name)) {
+        return resolve_defined_function(name, args);
+    }
     return term_manager.mk_term(name, args);
 }
 
@@ -56,6 +70,12 @@ terms::term_t SemanticContext::get_term_for_symbol(std::string const & symbol) {
     // check declared identifiers
     if (function_table.contains(symbol)) {
         return function_table.get(symbol).symbol_term;
+    }
+    // check defined functions with no arguments
+    if (function_templates.has(symbol)) {
+        auto const & fun_template = function_templates.get(symbol);
+        VERIFY(fun_template.args.empty());
+        return fun_template.body;
     }
     TODO;
 }
@@ -79,6 +99,22 @@ void SemanticContext::declare_uninterpreted_function(std::string const & name, s
         function_table.insert(FunctionDeclaration{.name = name, .argument_types = {}, .return_type = ret_type, .symbol_term = term});
         return;
     }
+    TODO;
+}
+
+std::vector<terms::term_t> SemanticContext::bind_vars(std::span<TypedSymbol> const sorted_vars) {
+    std::vector<terms::term_t> ret;
+    ret.reserve(sorted_vars.size());
+    for (auto && [name, type] : sorted_vars)
+    {
+        terms::term_t var = term_manager.mk_uninterpreted_constant(type);
+        let_records.add_binding(name, var);
+        ret.push_back(var);
+    }
+    return ret;
+}
+
+terms::term_t SemanticContext::resolve_defined_function(std::string const & name, std::span<terms::term_t> args) {
     TODO;
 }
 

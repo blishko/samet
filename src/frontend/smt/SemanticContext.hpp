@@ -8,12 +8,6 @@
 
 namespace samet::frontend::smt {
 
-struct SortedVar
-{
-    std::string var_name;
-    terms::type_t type;
-};
-
 class LetBinder {
     terms::term_t current_value;
     std::vector<terms::term_t> shadowed_values;
@@ -81,13 +75,17 @@ struct TypedSymbol
     terms::type_t type;
 };
 
+struct FunctionTemplate {
+    std::string name;
+    std::vector<terms::term_t> args;
+    terms::type_t return_type;
+    terms::term_t body;
+};
+
 struct FunctionDeclaration {
     std::string name;
-
     std::vector<terms::type_t> argument_types;
-
     terms::type_t return_type;
-
     terms::term_t symbol_term;
 };
 
@@ -105,6 +103,18 @@ private:
     std::unordered_map<std::string, FunctionDeclaration> functions;
 };
 
+class FunctionTemplates {
+public:
+    [[nodiscard]]
+    bool has(std::string const & name) const { return templates.contains(name); }
+
+    void insert(std::string const & name, FunctionTemplate && templ);
+
+    [[nodiscard]]
+    FunctionTemplate const & get(std::string const & name) const;
+private:
+    std::unordered_map<std::string, FunctionTemplate> templates;
+};
 
 class SortTable {
 public:
@@ -140,12 +150,14 @@ public:
     terms::term_t mk_numeral(std::string const& numeric_string);
     terms::term_t mk_decimal(std::string const& decimal_string);
 
-    void push_binding_scope();
-    void pop_binding_scope();
+    void push_binding_scope() { let_records.push_frame(); }
+    void pop_binding_scope() { let_records.pop_frame(); }
 
     std::vector<terms::term_t> bind_vars(std::span<TypedSymbol> sorted_vars);
 
-    void store_defined_fun(std::string const& name, terms::term_t definition, std::vector<terms::term_t> && formal_args, terms::type_t ret_sort);
+    void store_defined_fun(std::string const& name, terms::term_t const definition, std::vector<terms::term_t> && formal_args, terms::type_t const ret_sort) {
+        function_templates.insert(name, FunctionTemplate{.name = name, .args = std::move(formal_args), .return_type = ret_sort, .body = definition});
+    }
 
 
 private:
@@ -153,6 +165,7 @@ private:
     terms::TermManager & term_manager;
     SortTable sort_table;
     FunctionTable function_table;
+    FunctionTemplates function_templates;
 
     terms::term_t resolve_defined_function(std::string const& name, std::span<terms::term_t> args);
 };
