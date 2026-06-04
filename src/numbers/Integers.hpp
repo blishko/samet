@@ -63,6 +63,7 @@ public:
 
 private:
     void force_large();
+    void force_small_if_fits();
     void exact_divide(Integer const &);
     void exact_divide(uint64_t);
     void set_bit(uint64_t);

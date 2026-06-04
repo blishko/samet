@@ -24,10 +24,16 @@ inline void reduce_by_gcd(int64_t & a, int64_t & b) {
     uint64_t const gcd = std::gcd(abs_a, abs_b);
     abs_a /= gcd;
     abs_b /= gcd;
-    VERIFY(abs_a <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max()));
+
+    if (abs_a <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        a = static_cast<int64_t>(abs_a);
+        if (a_is_negative) { a = -a; }
+    } else {
+        VERIFY(abs_a == static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + static_cast<uint64_t>(1));
+        VERIFY(a_is_negative);
+        a = std::numeric_limits<int64_t>::min();
+    }
     VERIFY(abs_b <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max()));
-    a = static_cast<int64_t>(abs_a);
-    if (a_is_negative) { a = -a; }
     b = static_cast<int64_t>(abs_b);
 }
 } // namespace samet

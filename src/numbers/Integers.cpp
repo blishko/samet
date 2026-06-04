@@ -203,6 +203,14 @@ void Integer::force_large() {
     rep = LargeIntegerRef::make(small.value);
 }
 
+void Integer::force_small_if_fits() {
+    if (auto const * large = std::get_if<LargeIntegerRef>(&rep)) {
+        if (large->fits_small()) {
+            rep = Small{large->to_small()};
+        }
+    }
+}
+
 Integer::Small const * Integer::try_as_small() const {
     return std::get_if<Small>(&rep);
 }
@@ -327,6 +335,7 @@ Integer Integer::parse(std::string_view const sv) {
 }
 
 void Integer::exact_divide(uint64_t const divisor) {
+    if (divisor == 1) { return; }
     std::visit([&](auto & v) -> void {
         using T = std::decay_t<decltype(v)>;
         if constexpr (std::is_same_v<T, Small>) {
@@ -374,8 +383,7 @@ void Integer::exact_divide(Integer const & divisor) {
         quotient.negate();
     }
     *this = std::move(quotient);
-    VERIFY(std::holds_alternative<Small>(rep) or not std::get<LargeIntegerRef>(rep).fits_small());
-
+    this->force_small_if_fits();
 }
 
 void Integer::set_bit(uint64_t const bit_index) {
@@ -428,6 +436,7 @@ Integer gcd(Integer const & a, Integer const & b) {
     } while (not d.is_zero());
 
     c <<= shift;
+    c.force_small_if_fits();
     return c;
 }
 
