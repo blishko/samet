@@ -9,7 +9,7 @@
 namespace samet::smt::cdcl::internal {
 
 void Bridge::notify_assignment(std::vector<sat::Literal> const & lits) {
-    trail.append_range(lits);
+    trail.insert(trail.end(), lits.begin(), lits.end());
     notify_literals();
 }
 void Bridge::notify_new_decision_level() {
