@@ -6,6 +6,8 @@
 
 #include <numbers/Rationals.hpp>
 
+#include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>

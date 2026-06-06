@@ -2,15 +2,16 @@
 
 #include "TermTable.hpp"
 #include "TypeTable.hpp"
-#include "utils/Macros.hpp"
 
 #include <smt/arithmetic/Polynomial.hpp> // TODO: Remove this dependency or move the Polynomial implementation
 #include <utils/Concepts.hpp>
+#include "utils/Macros.hpp"
 #include <utils/Todo.hpp>
 
 #include <algorithm>
 #include <limits>
 #include <numeric>
+#include <utility>
 
 namespace samet {
 template<>

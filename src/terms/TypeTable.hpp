@@ -3,6 +3,7 @@
 
 #include "TermTypes.hpp"
 
+#include <memory>
 #include <span>
 #include <string>
 
