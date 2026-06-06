@@ -31,6 +31,7 @@ private:
     void handle_assert();
     void handle_check_sat();
     void handle_set_info();
+    void handle_set_option();
 
     std::vector<TypedSymbol> parse_typed_var_list();
 
@@ -69,6 +70,8 @@ bool Session::execute_command() {
         handle_set_info();
     } else if (command.text == "define-fun") {
         handle_define_fun();
+    } else if (command.text == "set-option") {
+        handle_set_option();
     } else {
         TODO;
     }
@@ -131,6 +134,26 @@ void Session::handle_set_info() {
             return;
         default:
             throw ParserError(next.location, "Unexpected token in 'set-info'");
+    }
+}
+
+void Session::handle_set_option() {
+    Token const keyword = token_stream.expect(TokenKind::Keyword);
+    Token const & next = token_stream.peek();
+    // TODO: Store the provided option
+    switch (next.kind) {
+        case TokenKind::RParen:
+            return;
+        case TokenKind::Symbol:
+        case TokenKind::Binary:
+        case TokenKind::Decimal:
+        case TokenKind::Hexadecimal:
+        case TokenKind::Integer:
+        case TokenKind::String:
+            token_stream.consume();
+            return;
+        default:
+            throw ParserError(next.location, "Unexpected token in 'set-option'");
     }
 }
 
