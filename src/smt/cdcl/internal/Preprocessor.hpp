@@ -9,7 +9,7 @@ class Preprocessor {
 public:
     explicit Preprocessor(terms::TermManager & tm) : tm(tm) {}
 
-    std::vector<terms::term_t> rewrite(std::vector<terms::term_t> const &);
+    std::vector<terms::term_t> rewrite(std::vector<terms::term_t>);
 private:
     terms::TermManager & tm;
 };

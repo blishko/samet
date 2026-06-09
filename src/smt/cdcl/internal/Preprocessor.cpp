@@ -3,6 +3,7 @@
 #include <terms/TermVisitor.hpp>
 #include <terms/TermRewriter.hpp>
 
+#include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
 #include <algorithm>
@@ -44,7 +45,7 @@ private:
     Visitor<ReferenceCounterConfig> visitor;
 };
 
-class ArityRewriterConfig : public DefaultRewriterConfig {
+class ArityRewriterConfig final : public DefaultRewriterConfig {
 public:
     ArityRewriterConfig(TermManager & tm, ReferenceCounts const & reference_counts) : tm(tm), reference_counts(reference_counts) {}
     term_t rewrite(term_t const term) override {
@@ -87,15 +88,94 @@ private:
     Rewriter<ArityRewriterConfig> rewriter;
 };
 
-} // namespace
+class ConstantPropagator {
+public:
+    explicit ConstantPropagator(TermManager & tm) : tm{tm} {}
+    void rewrite(std::span<term_t> flas);
+    using substitution_t = std::unordered_map<term_t, term_t>;
+private:
+    substitution_t extract_substitutions(std::span<term_t> flas);
+    TermManager & tm;
+};
 
-std::vector<term_t> Preprocessor::rewrite(std::vector<term_t> const & formulae) {
-    auto const ref_counts = ReferenceCounter(tm).run(formulae);
-    ArityRewriter rewriter(tm, ref_counts);
-    auto res = formulae;
-    for (auto & fla : res) {
+ConstantPropagator::substitution_t ConstantPropagator::extract_substitutions(std::span<term_t> flas) {
+    substitution_t constant_substitutions;
+    std::vector<term_t> stack;
+    stack.reserve(flas.size());
+    std::unordered_set<term_t> visited;
+    auto enqueue = [&](term_t const t) {
+        auto [_, inserted] = visited.insert(t);
+        if (inserted) {
+            stack.push_back(t);
+        }
+    };
+    for (term_t const fla : flas) {
+        enqueue(fla);
+    }
+    while (not stack.empty()) {
+        term_t const t = stack.back();
+        stack.pop_back();
+        if (tm.get_kind(t) == Kind::OR_TERM and is_negated(t)) {
+            for (term_t const ch : tm.get_args(t)) {
+                enqueue(opposite_term(ch));
+            }
+            continue;
+        }
+        if (not is_negated(t) and tm.get_kind(t) == Kind::ARITH_BINARY_EQ_ATOM) {
+            auto args = tm.get_args(t);
+            VERIFY(args.size() == 2);
+            term_t lhs = args[0];
+            term_t rhs = args[1];
+            VERIFY(tm.get_kind(lhs) == Kind::UNINTERPRETED_TERM);
+            if (tm.get_kind(rhs) == Kind::ARITH_CONSTANT) {
+                constant_substitutions.insert({lhs, rhs});
+            }
+            continue;
+        }
+        if (not is_negated(t) and tm.get_kind(t) == Kind::ARITH_EQ_ATOM) {
+            auto args = tm.get_args(t);
+            VERIFY(args.size() == 1);
+            term_t lhs = args[0];
+            if (tm.get_kind(lhs) == Kind::UNINTERPRETED_TERM) {
+                constant_substitutions.insert({lhs, tm.mk_rational_constant(0)});
+            }
+            continue;
+        }
+    }
+    return constant_substitutions;
+}
+
+class ConstantPropagatorRewritingConfig final : DefaultRewriterConfig {
+public:
+    explicit ConstantPropagatorRewritingConfig(ConstantPropagator::substitution_t substitutions)
+        : substitutions(std::move(substitutions)) {}
+    term_t rewrite(term_t const term) override {
+        auto const it = substitutions.find(term);
+        return it == substitutions.end() ? term : it->second;
+    }
+private:
+    ConstantPropagator::substitution_t substitutions;
+};
+
+void ConstantPropagator::rewrite(std::span<term_t> flas) {
+    auto substitutions = extract_substitutions(flas);
+    ConstantPropagatorRewritingConfig config{substitutions};
+    Rewriter<ConstantPropagatorRewritingConfig> rewriter(tm, config);
+    for (term_t & fla : flas) {
         fla = rewriter.rewrite(fla);
     }
-    return res;
+    // TODO: return the substitutions discovered?
+}
+
+} // namespace
+
+std::vector<term_t> Preprocessor::rewrite(std::vector<term_t> formulae) {
+    ConstantPropagator(tm).rewrite(formulae);
+    auto const ref_counts = ReferenceCounter(tm).run(formulae);
+    ArityRewriter rewriter(tm, ref_counts);
+    for (auto & fla : formulae) {
+        fla = rewriter.rewrite(fla);
+    }
+    return formulae;
 }
 } // namespace samet::smt::preprocessing

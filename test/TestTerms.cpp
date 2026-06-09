@@ -152,7 +152,22 @@ TEST(Terms_Rewriting_TwoLevelsOfNestedDisjunctionsRewritten) {
     auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
     ASSERT_EQ(result.size(), 1);
     term_t const v1 = result[0];
-    auto quadruple = std::vector{a,b,c, d};
+    auto quadruple = std::vector{a,b,c,d};
     term_t const v2 = tm.mk_or(quadruple);
     EXPECT_EQ(v1, v2);
+}
+
+TEST(Terms_Rewriting_ConstantPropagation) {
+    TermManager tm;
+    auto const real_type = type_t::real_type();
+    term_t const x = tm.mk_uninterpreted_constant(real_type);
+    term_t const y = tm.mk_uninterpreted_constant(real_type);
+    term_t const zero = tm.mk_rational_constant(0);
+    term_t const x_is_zero = tm.mk_arithmetic_eq(x, zero);
+    term_t const x_is_y = tm.mk_arithmetic_eq(x,y);
+    term_t fla = tm.mk_binary_and(x_is_zero, x_is_y);
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({fla});
+    ASSERT_EQ(result.size(), 1);
+    term_t const rewritten = result[0];
+    EXPECT_NEQ(fla, rewritten);
 }
