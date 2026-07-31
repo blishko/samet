@@ -327,7 +327,7 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v)
     Handle const h = handle_mapper.get_handle_for(lhs);
     VERIFY(tm.get_type(full_poly) == type_t::real_type());
     sat::Literal const l = sat::Literal{v, sat::Sign::POSITIVE};
-    bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = BoundStrictness::NONSTRICT, .value = std::move(rhs)}});
+    bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = BoundStrictness::NONSTRICT, .value = rhs}});
     bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = BoundStrictness::STRICT, .value = std::move(rhs)}});
 }
 
