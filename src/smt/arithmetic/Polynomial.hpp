@@ -28,7 +28,7 @@ public:
         bool operator()(Term const & first, Term const & second) { return first.var < second.var; }
     };
     Polynomial() = default;
-    explicit Polynomial(std::vector<Term> terms) : terms(std::move(terms)) {
+    explicit Polynomial(std::vector<Term> _terms) : terms(std::move(_terms)) {
         std::sort(terms.begin(), terms.end(), TermCmp{});
     }
     using iterator_t = std::vector<Term>::iterator;
