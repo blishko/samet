@@ -4,6 +4,7 @@
 #include <sat/ExternalPropagator.hpp>
 #include <utils/StrongTypes.hpp>
 
+#include <algorithm>
 #include <deque>
 #include <span>
 
