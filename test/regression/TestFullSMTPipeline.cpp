@@ -28,6 +28,27 @@ TEST(SMT_LIB_SmokeTest_UNSAT) {
 
 }
 
+TEST(SMT_LIB_Statistics) {
+    std::istringstream script{R"(
+    (set-logic QF_LRA)
+    (declare-fun x () Real)
+    (declare-fun y () Real)
+    (assert (>= x 0.0))
+    (assert (>= y 0.0))
+    (assert (>= (+ x y) 1.0))
+    (check-sat)
+    )"
+    };
+    std::ostringstream out;
+    std::ostringstream statistics;
+    Interpreter{&statistics}.interpret(script, out);
+    EXPECT_EQ(out.str(), "sat\n");
+    std::string const line = statistics.str();
+    EXPECT_TRUE(line.starts_with("(:sat-decisions "));
+    EXPECT_TRUE(line.contains(":simplex-pivots "));
+    EXPECT_TRUE(line.ends_with(")\n"));
+}
+
 TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
     std::istringstream script{R"(
     (set-logic QF_LRA)

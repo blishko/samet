@@ -6,21 +6,24 @@
 #include <frontend/smt/TermParser.hpp>
 #include <frontend/smt/TokenStream.hpp>
 
+#include <smt/Statistics.hpp>
 #include <smt/cdcl/CDCL.hpp>
 #include <terms/TermManager.hpp>
 #include <utils/Todo.hpp>
 
 #include <fstream>
 #include <iostream>
+#include <span>
+#include <string_view>
 
 namespace samet::frontend::smt {
 
 namespace {
 class Session {
 public:
-    Session(std::istream & input, std::ostream & output)
-        : input(input), output(output), term_manager(), token_stream(Lexer(input)), semantic_context(term_manager),
-          term_parser(token_stream, semantic_context) {}
+    Session(std::istream & input, std::ostream & output, std::ostream * statistics_output)
+        : input(input), output(output), statistics_output(statistics_output), term_manager(), token_stream(Lexer(input)),
+          semantic_context(term_manager), term_parser(token_stream, semantic_context) {}
     void execute();
 private:
     bool execute_command();
@@ -36,9 +39,11 @@ private:
     std::vector<TypedSymbol> parse_typed_var_list();
 
     void print(samet::smt::Result) const;
+    void print_statistics(std::span<samet::smt::Statistic const>) const;
 
     std::istream & input;
     std::ostream & output;
+    std::ostream * statistics_output;
     terms::TermManager term_manager;
     TokenStream token_stream;
     SemanticContext semantic_context;
@@ -106,6 +111,7 @@ void Session::handle_check_sat() {
     samet::smt::cdcl::CDCL solver(term_manager);
     auto answer = solver.check_sat(assertions);
     print(answer);
+    if (statistics_output) { print_statistics(solver.statistics()); }
 }
 
 void Session::handle_set_logic() {
@@ -174,6 +180,19 @@ void Session::print(samet::smt::Result result) const {
     output << answer_string << std::endl;
 }
 
+// Uses the format of the response to (get-info :all-statistics)
+void Session::print_statistics(std::span<samet::smt::Statistic const> const statistics) const {
+    VERIFY(statistics_output);
+    std::ostream & out = *statistics_output;
+    out << '(';
+    std::string_view separator;
+    for (auto const & [component, name, value] : statistics) {
+        out << separator << ':' << component << '-' << name << ' ' << value;
+        separator = " ";
+    }
+    out << ')' << std::endl;
+}
+
 std::vector<TypedSymbol> Session::parse_typed_var_list() {
     std::vector<TypedSymbol> parsed_list;
     token_stream.expect(TokenKind::LParen);
@@ -196,7 +215,7 @@ void Interpreter::interpret_file(std::string const & file_name) {
 }
 
 void Interpreter::interpret(std::istream & input, std::ostream & output) {
-    Session session(input, output);
+    Session session(input, output, statistics_output);
     session.execute();
 }
 
