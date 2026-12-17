@@ -8,7 +8,9 @@
 #include <numbers/Rationals.hpp>
 
 #include <compare>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace samet::smt::arithmetic {

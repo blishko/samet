@@ -2,7 +2,10 @@
 #define TYPES_HPP
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <utility>
 #include <vector>
 
 namespace samet::sat {

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <optional>
 #include <set>
 #include <variant>
