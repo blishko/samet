@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }} (${{ matrix.build_type }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: GCC
+            build_type: Debug
+            packages: g++
+            cxx: g++
+          - name: GCC
+            build_type: Release
+            packages: g++
+            cxx: g++
+          - name: Clang + libc++
+            build_type: Debug
+            packages: clang libc++-dev libc++abi-dev
+            cxx: clang++
+            cxxflags: -stdlib=libc++
+          - name: Clang + libc++
+            build_type: Release
+            packages: clang libc++-dev libc++abi-dev
+            cxx: clang++
+            cxxflags: -stdlib=libc++
+          - name: GCC + sanitizers
+            build_type: Debug
+            packages: g++
+            cxx: g++
+            cxxflags: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          "-DCMAKE_CXX_FLAGS=${{ matrix.cxxflags }}"
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
