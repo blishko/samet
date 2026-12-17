@@ -10,6 +10,7 @@
 #include "Trail.hpp"
 #include "Watchlists.hpp"
 
+#include <sat/Solver.hpp>
 
 #include <optional>
 #include <queue>
@@ -30,6 +31,7 @@ public:
     [[nodiscard]] dec_lev_t decision_level(Variable v) const { return implication_graph.decision_level(v); }
     [[nodiscard]] implication_graph::Reason reason(Variable v) const { return implication_graph.reason(v); }
     [[nodiscard]] Clause const & get_clause(clauses::ClauseRef clause_ref) const { return clause_allocator.get(clause_ref); }
+    [[nodiscard]] ExternalSolver::Statistics const & statistics() const { return stats; }
 private:
     class PropagationQueue {
     public:
@@ -74,6 +76,7 @@ private:
     ConflictAnalysis conflict_analysis;
     Trail trail;
     ExternalPropagatorProxy external_propagator_proxy;
+    ExternalSolver::Statistics stats;
 };
 } // namespace samet::sat::internal
 

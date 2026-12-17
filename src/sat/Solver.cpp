@@ -8,6 +8,7 @@ struct ExternalSolver::Impl {
 public:
     Result check(std::vector<Clause> const & clauses);
     void connect_external_propagator(ExternalPropagator *);
+    [[nodiscard]] Statistics const & statistics() const { return context.statistics(); }
 private:
     internal::Context context;
 };
@@ -34,6 +35,10 @@ Result ExternalSolver::check(std::vector<Clause> const & clauses) {
 
 void ExternalSolver::connect_external_propagator(ExternalPropagator * p) {
     return pimpl->connect_external_propagator(p);
+}
+
+ExternalSolver::Statistics const & ExternalSolver::statistics() const {
+    return pimpl->statistics();
 }
 
 }

@@ -4,15 +4,26 @@
 #include "Types.hpp"
 #include "ExternalPropagator.hpp"
 
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace samet::sat {
 class ExternalSolver {
 public:
+    /// Counters of the work done by the solver. For a given input and build, they are deterministic.
+    struct Statistics {
+        std::uint64_t decisions = 0;
+        std::uint64_t propagations = 0; // Literals processed by unit propagation
+        std::uint64_t conflicts = 0;
+        std::uint64_t external_clauses = 0; // Clauses received from the external propagator
+    };
+
     ExternalSolver();
     ~ExternalSolver();
     Result check(std::vector<Clause> const & clauses);
     void connect_external_propagator(ExternalPropagator *);
+    [[nodiscard]] Statistics const & statistics() const;
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl;

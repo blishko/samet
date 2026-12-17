@@ -155,5 +155,20 @@ TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
     solver.connect_external_propagator(&propagator);
     auto const res = solver.check(from_dimacs({{1,2,0}}));
     ASSERT_EQ(res, Result::UNSAT);
+    // The clauses alone are satisfiable, so only clauses from the propagator, which are in conflict with the model
+    // found so far, can make the problem unsatisfiable
+    EXPECT_TRUE(solver.statistics().external_clauses > 0);
+    EXPECT_TRUE(solver.statistics().conflicts > 0);
+}
+
+TEST(SAT_Statistics_PigeonHole) {
+    // Unit propagation alone cannot refute the pigeonhole problem, so the solver must search
+    ExternalSolver solver;
+    auto const res = solver.check(PigeonHoleProblem{Pigeons{3}, Holes{2}}.generate());
+    ASSERT_EQ(res, Result::UNSAT);
+    auto const & stats = solver.statistics();
+    EXPECT_TRUE(stats.decisions > 0);
+    EXPECT_TRUE(stats.propagations > 0);
+    EXPECT_TRUE(stats.conflicts > 0);
 }
 

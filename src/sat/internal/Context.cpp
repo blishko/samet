@@ -40,6 +40,7 @@ Result Context::check() {
         auto maybeLiteral = decide();
         if (maybeLiteral.has_value()) {
             TRACE("sat", std::format("Literal {} picked as the decision at level {}", maybeLiteral.value(), current_decision_level()));
+            ++stats.decisions;
             trail.new_decision_level();
             external_propagator_proxy.notify_new_decision_level();
             process_assigned_literal(maybeLiteral.value(), implication_graph::Reason::from_decision());
@@ -64,6 +65,7 @@ std::optional<Conflict> Context::propagate() {
     std::optional<Conflict> maybeConflict = std::nullopt;
     while (not propagation_queue.is_empty()) {
         Literal lit = propagation_queue.pop_front();
+        ++stats.propagations;
         Literal falsified_lit = ~lit;
         auto & watches = watchlists.watched_by(falsified_lit);
         std::size_t to_read = 0;
@@ -205,6 +207,7 @@ Result Context::check_external_clauses() {
 
 Context::NextAction Context::process_external_clause(Clause clause) {
     VERIFY(not clause.is_empty());
+    ++stats.external_clauses;
     // TODO: Ensure the clause is normalized
     // TODO: Unify with add_original_clause?
     auto const tag = clauses::ClauseTag::ORIGINAL; // TODO: Enable forgettable external clauses
@@ -281,6 +284,7 @@ std::optional<Literal> Context::decide() {
 }
 
 Result Context::process_conflict(Conflict conflict) {
+    ++stats.conflicts;
     auto [backtrack_level, learnt_clause] = conflict_analysis.analyze_conflict(conflict);
 
     if (learnt_clause.is_empty()) {
