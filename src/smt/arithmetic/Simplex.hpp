@@ -9,6 +9,7 @@
 
 #include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -30,6 +31,12 @@ public:
         std::optional<Conflict> maybeConflict;
     };
     enum class Result {UNKNOWN, SATISFIABLE, UNSATISFIABLE};
+    /// Counters of the work done by the solver. For a given input and build, they are deterministic.
+    struct Statistics {
+        std::uint64_t checks = 0; // Calls to check_satisfiability, including calls with no new bounds
+        std::uint64_t pivots = 0;
+        std::uint64_t conflicts = 0; // Detected when adding bounds or in checks; can exceed the conflicts reported
+    };
     Simplex();
     ~Simplex();
     Simplex(Simplex&&) noexcept;
@@ -51,6 +58,8 @@ public:
     Conflict get_conflict();
 
     std::strong_ordering compare_var_value_to(Handle, Rational const &);
+
+    [[nodiscard]] Statistics const & statistics() const;
 private:
     struct Impl;
     std::unique_ptr<Impl> impl;

@@ -272,6 +272,8 @@ struct Simplex::Impl {
 
     std::strong_ordering compare_var_value_to(Handle v, Rational const &);
 
+    [[nodiscard]] Statistics const & statistics() const { return stats; }
+
 private:
     [[nodiscard]] Delta const & get_value(Handle var) const;
     void recompute_value(Handle var);
@@ -311,6 +313,7 @@ private:
     Assignment assignment;
     BrokenVars broken_vars;
     std::optional<Conflict> maybeConflict;
+    Statistics stats;
 };
 
 
@@ -336,6 +339,7 @@ Simplex::NewBoundResult Simplex::Impl::add_bound(Handle const h, Bound b) {
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
     if (res.maybeConflict) {
         VERIFY(res.maybeBid);
+        ++stats.conflicts;
         maybeConflict = res.maybeConflict;
         maybeConflict->participants.push_back(*res.maybeBid);
     }
@@ -415,6 +419,7 @@ bool Simplex::Impl::has_space_towards_upper_bound(Handle const var) const {
 
 Simplex::Result Simplex::Impl::check_satisfiability() {
     TRACE("simplex", "check_satisfiability()");
+    ++stats.checks;
     if (maybeConflict.has_value()) { return Result::UNSATISFIABLE; }
     bounds_tracking.for_each_unprocessed_bound([this](OwnedBound const & var_bound) {
         Handle var = var_bound.handle;
@@ -504,10 +509,12 @@ void Simplex::Impl::compute_conflict_from_row(Handle const var) {
     }
     auto const row_bound_id = row_below_lower_bound ? bounds_tracking.get_lower_bound_id(var) : bounds_tracking.get_upper_bound_id(var);
     conflict.participants.push_back(row_bound_id);
+    ++stats.conflicts;
     maybeConflict = std::move(conflict);
 }
 
 void Simplex::Impl::pivot(Handle const row, Handle const col) {
+    ++stats.pivots;
     fix_value_using(row, col);
     mark_as_fixed(row);
     tableau.pivot(Tableau::BasicVar{row}, Tableau::NonbasicVar{col});
@@ -598,5 +605,7 @@ Simplex::Conflict Simplex::get_conflict() {
 std::strong_ordering Simplex::compare_var_value_to(Handle const v, Rational const & r) {
     return impl->compare_var_value_to(v, r);
 }
+
+Simplex::Statistics const & Simplex::statistics() const { return impl->statistics(); }
 
 } //namespace
