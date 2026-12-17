@@ -23,6 +23,7 @@ struct TheoryModule::Impl {
     PartialConflictCheckResult partial_satisfiability_check();
     TheoryModule::Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    void collect_statistics(std::vector<Statistic> & out) const { arithmetic_solver->collect_statistics(out); }
 private:
     TermManager & tm;
     std::vector<term_t> variables;
@@ -127,6 +128,10 @@ std::optional<sat::Literal> TheoryModule::decide_polarity(sat::Variable const v)
 
 TheoryModule::Conflict TheoryModule::get_conflict() {
     return pimpl->get_conflict();
+}
+
+void TheoryModule::collect_statistics(std::vector<Statistic> & out) const {
+    pimpl->collect_statistics(out);
 }
 
 } // namespace

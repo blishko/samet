@@ -36,6 +36,13 @@ public:
         std::uint64_t checks = 0; // Calls to check_satisfiability, including calls with no new bounds
         std::uint64_t pivots = 0;
         std::uint64_t conflicts = 0; // Detected when adding bounds or in checks; can exceed the conflicts reported
+
+        /// Calls f(name, value) for each counter
+        template<typename F> void for_each(F && f) const {
+            f("checks", checks);
+            f("pivots", pivots);
+            f("conflicts", conflicts);
+        }
     };
     Simplex();
     ~Simplex();

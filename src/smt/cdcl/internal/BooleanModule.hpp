@@ -5,7 +5,10 @@
 #include <sat/Types.hpp>
 #include <sat/Solver.hpp>
 #include <smt/Result.hpp>
+#include <smt/Statistics.hpp>
 #include <terms/TermTypes.hpp>
+
+#include <vector>
 
 namespace samet::smt::cdcl::internal {
 class BooleanModule {
@@ -18,6 +21,8 @@ public:
     Result check_sat();
 
     void set_sat_hook(sat::ExternalPropagator *);
+
+    void collect_statistics(std::vector<Statistic> &) const;
 private:
     std::unordered_map<terms::term_t, sat::Variable> term_to_sat_var;
     std::vector<sat::Clause> clauses;

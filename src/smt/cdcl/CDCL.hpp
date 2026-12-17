@@ -2,6 +2,7 @@
 #define SAMET_CDCL_HPP
 
 #include <smt/Result.hpp>
+#include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
 
 #include <memory>
@@ -17,6 +18,9 @@ public:
     ~CDCL();
 
     Result check_sat(std::vector<term_t> formulae);
+
+    /// Counters of the work done by the solver's components, see `Statistic`
+    [[nodiscard]] std::vector<Statistic> statistics() const;
 
 private:
     TermManager & tm;

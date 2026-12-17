@@ -18,6 +18,13 @@ Result Core::check_sat(std::vector<term_t> const & formulae) {
     return boolean_module->check_sat();
 }
 
+std::vector<Statistic> Core::statistics() const {
+    std::vector<Statistic> statistics;
+    boolean_module->collect_statistics(statistics);
+    theory_module->collect_statistics(statistics);
+    return statistics;
+}
+
 void Core::InternalizerAdapter::assert_clause(sat::Clause const & clause) {
     core.boolean_module->assert_clause(clause);
 }

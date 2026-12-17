@@ -8,11 +8,13 @@
 
 #include <sat/Types.hpp>
 #include <smt/Result.hpp>
+#include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
 #include <terms/TermVisitor.hpp>
 #include <utils/Todo.hpp>
 
 #include <memory>
+#include <vector>
 
 namespace samet::smt::cdcl::internal {
 
@@ -31,6 +33,7 @@ public:
     }
 
     Result check_sat(std::vector<terms::term_t> const & formulae);
+    [[nodiscard]] std::vector<Statistic> statistics() const;
 private:
     class InternalizerAdapter : public InternalizerDelegate {
     public:

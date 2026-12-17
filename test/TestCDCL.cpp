@@ -2,6 +2,11 @@
 
 #include <smt/cdcl/CDCL.hpp>
 
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
 using namespace samet::smt::cdcl;
 
 TEST(SMT_CDCL_Boolean_Distributivity_Law) {
@@ -111,4 +116,28 @@ TEST(SMT_CDCL_LA_ITE_SatForFalseBranch) {
     CDCL cdcl(manager);
     auto const res = cdcl.check_sat({claim1, claim2, claim3});
     EXPECT_EQ(samet::smt::Result::SAT, res);
+}
+
+TEST(SMT_CDCL_Statistics) {
+    // Checks that statistics of both the SAT solver and the arithmetic solver are collected
+    TermManager manager;
+    auto const real_type = type_t::real_type();
+    term_t const zero = manager.mk_rational_constant(0);
+    term_t const x = manager.mk_uninterpreted_constant(real_type);
+    term_t const y = manager.mk_uninterpreted_constant(real_type);
+    term_t const x_positive = manager.mk_arithmetic_gt(x, zero);
+    term_t const y_positive = manager.mk_arithmetic_gt(y, zero);
+    term_t const sum_not_positive = manager.mk_arithmetic_leq(manager.mk_arithmetic_plus(x, y), zero);
+    CDCL cdcl(manager);
+    auto const res = cdcl.check_sat({x_positive, y_positive, sum_not_positive});
+    ASSERT_EQ(samet::smt::Result::UNSAT, res);
+    auto const statistics = cdcl.statistics();
+    auto value_of = [&](std::string_view const component, std::string_view const name) -> std::optional<std::uint64_t> {
+        auto const it = std::ranges::find_if(statistics, [&](auto const & statistic) {
+            return statistic.component == component and statistic.name == name;
+        });
+        return it == statistics.end() ? std::nullopt : std::optional(it->value);
+    };
+    EXPECT_TRUE(value_of("sat", "propagations").value_or(0) > 0);
+    EXPECT_TRUE(value_of("simplex", "checks").value_or(0) > 0);
 }

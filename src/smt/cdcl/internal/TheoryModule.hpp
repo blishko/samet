@@ -3,10 +3,12 @@
 
 #include <sat/Types.hpp>
 #include <smt/Result.hpp>
+#include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
 #include <terms/TermTypes.hpp>
 
 #include <memory>
+#include <vector>
 
 namespace samet::smt::cdcl::internal {
 class TheoryModule {
@@ -26,6 +28,7 @@ public:
     using Conflict = std::vector<sat::Literal>;
     Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    void collect_statistics(std::vector<Statistic> &) const;
 
 
 

@@ -69,4 +69,8 @@ void BooleanModule::set_sat_hook(sat::ExternalPropagator * hook) {
     solver.connect_external_propagator(hook);
 }
 
+void BooleanModule::collect_statistics(std::vector<Statistic> & out) const {
+    collect(out, "sat", solver.statistics());
+}
+
 } // namespace

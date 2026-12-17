@@ -3,10 +3,12 @@
 
 #include <sat/Types.hpp>
 #include <smt/Result.hpp>
+#include <smt/Statistics.hpp>
 #include <terms/TermTypes.hpp>
 #include <terms/TermManager.hpp>
 
 #include <memory>
+#include <vector>
 
 namespace samet::smt::arithmetic {
 class Facade {
@@ -21,6 +23,7 @@ public:
     PartialConflictCheckResult partial_satisfiability_check();
     std::vector<sat::Literal> get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    void collect_statistics(std::vector<Statistic> &) const;
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl;

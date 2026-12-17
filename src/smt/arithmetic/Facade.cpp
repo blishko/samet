@@ -216,6 +216,7 @@ public:
     PartialConflictCheckResult partial_satisfiability_check();
     std::vector<sat::Literal> get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    void collect_statistics(std::vector<Statistic> & out) const { collect(out, "simplex", simplex.statistics()); }
 private:
     void internalize_inequality(term_t t, sat::Variable v);
     void internalize_polynomial(term_t t);
@@ -442,5 +443,9 @@ std::vector<sat::Literal> Facade::get_conflict() {
 
 std::optional<sat::Literal> Facade::decide_polarity(sat::Variable const v) {
     return pimpl->decide_polarity(v);
+}
+
+void Facade::collect_statistics(std::vector<Statistic> & out) const {
+    pimpl->collect_statistics(out);
 }
 } // namespace

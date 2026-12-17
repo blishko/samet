@@ -17,6 +17,7 @@ public:
     explicit Impl(TermManager & tm) : core(tm) {}
 
     Result check_sat(std::vector<term_t> const & formulae);
+    [[nodiscard]] std::vector<Statistic> statistics() const { return core.statistics(); }
 private:
     Core core;
 };
@@ -31,5 +32,9 @@ CDCL::~CDCL() = default;
 
 Result CDCL::check_sat(std::vector<term_t> formulae) {
     return pimpl->check_sat(formulae);
+}
+
+std::vector<Statistic> CDCL::statistics() const {
+    return pimpl->statistics();
 }
 } // namespace
