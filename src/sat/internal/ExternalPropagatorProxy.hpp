@@ -4,7 +4,9 @@
 
 #include <sat/ExternalPropagator.hpp>
 
+#include <cassert>
 #include <optional>
+#include <utility>
 #include <variant>
 #include <vector>
 
