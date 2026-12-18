@@ -2,6 +2,9 @@
 
 #include <numbers/Integers.hpp>
 
+#include <cstdint>
+#include <limits>
+
 using namespace samet;
 
 TEST(Integers_Comparison_GT) {
@@ -51,4 +54,12 @@ TEST(Integers_Multiplication) {
     Integer const i2a = large_representation * Integer{64};
     Integer const i2b = small_representation * Integer{6400};
     EXPECT_EQ(i2a, i2b);
+}
+
+TEST(Integers_Negate_Int64Min) {
+    Integer value = Integer{std::numeric_limits<int64_t>::max()} + Integer{1};
+    value.negate();
+    EXPECT_EQ(value, Integer{std::numeric_limits<int64_t>::min()});
+    value.negate();
+    EXPECT_EQ(value, Integer{std::numeric_limits<int64_t>::max()} + Integer{1});
 }

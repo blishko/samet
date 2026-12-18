@@ -271,6 +271,7 @@ void Integer::negate() {
     force_large();
     auto & large = std::get<LargeIntegerRef>(rep);
     large.negate();
+    force_small_if_fits(); // 2^63 becomes the minimum of int64_t
 }
 
 uint64_t Integer::hash() const {
