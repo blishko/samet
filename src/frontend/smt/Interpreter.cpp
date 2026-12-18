@@ -11,9 +11,12 @@
 #include <terms/TermManager.hpp>
 #include <utils/Todo.hpp>
 
+#include <expected>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace samet::frontend::smt {
@@ -207,11 +210,12 @@ std::vector<TypedSymbol> Session::parse_typed_var_list() {
 
 } // namespace
 
-void Interpreter::interpret_file(std::string const & file_name) {
-    std::ifstream file_stream;
-    file_stream.open(file_name);
+std::expected<void, std::string> Interpreter::interpret_file(std::string const & file_name) {
+    std::ifstream file_stream(file_name);
+    if (not file_stream.is_open()) { return std::unexpected(std::format("Cannot open file '{}'", file_name)); }
 
     interpret(file_stream, std::cout);
+    return {};
 }
 
 void Interpreter::interpret(std::istream & input, std::ostream & output) {

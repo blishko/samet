@@ -21,6 +21,10 @@ int main( int argc, char * argv[] ) {
     }
 
     auto const statistics_output = options->print_statistics ? &std::cerr : nullptr;
-    frontend::smt::Interpreter(statistics_output).interpret_file(options->input_file.value());
+    auto const result = frontend::smt::Interpreter(statistics_output).interpret_file(options->input_file.value());
+    if (not result) {
+        std::cerr << result.error() << '\n';
+        return 1;
+    }
     return 0;
 }

@@ -2,6 +2,8 @@
 
 #include <frontend/smt/Interpreter.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <sstream>
 
@@ -47,6 +49,19 @@ TEST(SMT_LIB_Statistics) {
     EXPECT_TRUE(line.starts_with("(:sat-decisions "));
     EXPECT_TRUE(line.contains(":simplex-pivots "));
     EXPECT_TRUE(line.ends_with(")\n"));
+}
+
+TEST(SMT_LIB_InterpretFile_MissingFile) {
+    auto const result = Interpreter{}.interpret_file("no/such/directory/input.smt2");
+    EXPECT_FALSE(result.has_value());
+}
+
+TEST(SMT_LIB_InterpretFile_ExistingFile) {
+    auto const path = std::filesystem::temp_directory_path() / "samet_test_interpret_file.smt2";
+    std::ofstream(path) << "(exit)\n";
+    auto const result = Interpreter{}.interpret_file(path.string());
+    std::filesystem::remove(path);
+    EXPECT_TRUE(result.has_value());
 }
 
 TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
