@@ -65,7 +65,7 @@ void ConflictAnalysis::process_literal(Literal literal) {
         if (lit_level == current_decision_level) {
             current_level_count += 1;
         } else {
-            assert(lit_level < current_decision_level);
+            VERIFY(lit_level < current_decision_level);
             learnt_clause.push_back(literal);
         }
         var_flags[literal.var().index] = Flag::SEEN;
