@@ -242,23 +242,23 @@ private:
 };
 } // namespace
 
+Result solve_with_theory(ExternalPropagator & theory, std::vector<std::vector<int>> const & dimacs_clauses) {
+    ExternalSolver solver;
+    solver.connect_external_propagator(&theory);
+    return solver.check(from_dimacs(dimacs_clauses));
+}
+
 TEST(SAT_ExternalPropagator_PropagationLeadsToConflict) {
     // The clauses force -2, so the theory's implication 1 -> 2 forces -1, and then (1 or 4) forces 4.
     // The theory makes the solver decide 1 first, so that propagating 2 leads to a conflict.
     ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
-    ExternalSolver solver;
-    solver.connect_external_propagator(&theory);
-    auto const res = solver.check(from_dimacs({{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}}));
-    ASSERT_EQ(res, Result::SAT);
+    ASSERT_EQ(solve_with_theory(theory, {{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}}), Result::SAT);
 }
 
 TEST(SAT_ExternalPropagator_PropagationLeadsToConflict_Unsat) {
     // As above, but the clause (1 or -4) makes the problem unsatisfiable, while the clauses alone are satisfiable.
     ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
-    ExternalSolver solver;
-    solver.connect_external_propagator(&theory);
-    auto const res = solver.check(from_dimacs({{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}, {1, -4, 0}}));
-    ASSERT_EQ(res, Result::UNSAT);
+    ASSERT_EQ(solve_with_theory(theory, {{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}, {1, -4, 0}}), Result::UNSAT);
 }
 
 TEST(SAT_Statistics_PigeonHole) {
