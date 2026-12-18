@@ -6,6 +6,7 @@
 #include <utils/Todo.hpp>
 #include <utils/Tracing.hpp>
 
+#include <algorithm>
 #include <ranges>
 
 #ifdef TRACING_ENABLED
@@ -162,6 +163,16 @@ Context::NextAction Context::check_external_clauses() {
         if (next_action != NextAction::DECIDE) { return next_action; }
     }
     return NextAction::DECIDE;
+}
+
+Clause Context::external_reason(Literal const lit) const {
+    Clause reason = external_propagator_proxy.get_reason_clause(lit);
+    VERIFY(std::ranges::contains(reason, lit));
+    VERIFY(std::ranges::all_of(reason, [&](Literal const l) {
+        return l == lit or (l != ~lit and assignment.is_false(l));
+    }));
+    // Not checked: that the other literals were assigned before lit; otherwise, a VERIFY fails later
+    return reason;
 }
 
 Context::NextAction Context::process_external_clause(Clause clause) {

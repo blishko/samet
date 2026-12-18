@@ -4,6 +4,8 @@
 
 #include <utils/Macros.hpp>
 
+#include <algorithm>
+#include <cassert>
 #include <ranges>
 #include <utility>
 
@@ -31,17 +33,17 @@ ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
                 break;
             } else {
                 // Resolution with the reason for this literal
-                auto reason = context.reason(lit.var());
-                if (reason.general_clause()) {
-                    auto reason_clause_ref = reason.general_clause_reason();
-                    auto const & reason_clause = context.get_clause(reason_clause_ref);
-                    assert(reason_clause[0] == lit);
-                    for (auto i = 1u; i < reason_clause.size(); ++i) {
-                        process_literal(reason_clause[i]);
+                auto const process_reason = [&](Clause const & reason_clause) {
+                    for (Literal const reason_lit : reason_clause) {
+                        if (reason_lit != lit) { process_literal(reason_lit); }
                     }
+                };
+                auto const reason = context.reason(lit.var());
+                if (reason.general_clause()) {
+                    process_reason(context.get_clause(reason.general_clause_reason()));
                 } else {
-                    assert(false);
-                    SHOULD_BE_UNREACHABLE; // This should not happen?
+                    VERIFY(reason.external());
+                    process_reason(context.external_reason(lit));
                 }
             }
         }

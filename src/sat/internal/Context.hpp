@@ -31,6 +31,8 @@ public:
     [[nodiscard]] dec_lev_t decision_level(Variable v) const { return implication_graph.decision_level(v); }
     [[nodiscard]] implication_graph::Reason reason(Variable v) const { return implication_graph.reason(v); }
     [[nodiscard]] Clause const & get_clause(clauses::ClauseRef clause_ref) const { return clause_allocator.get(clause_ref); }
+    /// Asks the external propagator for the reason of a literal it propagated
+    [[nodiscard]] Clause external_reason(Literal lit) const;
     [[nodiscard]] ExternalSolver::Statistics const & statistics() const { return stats; }
 private:
     class PropagationQueue {

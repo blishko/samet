@@ -27,6 +27,7 @@ public:
     [[nodiscard]] std::optional<Literal> cb_external_propagate();
     [[nodiscard]] bool cb_has_external_clause();
     [[nodiscard]] Clause get_external_clause();
+    [[nodiscard]] Clause get_reason_clause(Literal propagated_lit) const;
 
     class CheckModelResult {
     public:

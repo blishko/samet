@@ -21,6 +21,11 @@ Clause ExternalPropagatorProxy::get_external_clause() {
     return Clause(std::move(literals));
 }
 
+Clause ExternalPropagatorProxy::get_reason_clause(Literal const propagated_lit) const {
+    assert(propagator);
+    return Clause(propagator->cb_add_reason_clause(propagated_lit));
+}
+
 std::optional<Literal> ExternalPropagatorProxy::cb_decide() {
     if (not propagator)
         return std::nullopt;

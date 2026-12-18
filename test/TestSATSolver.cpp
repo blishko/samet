@@ -208,7 +208,7 @@ public:
         auto const propagated_at = std::ranges::find(trail, propagated);
         for (auto const [premise, conclusion] : implications) {
             if (conclusion == propagated and std::ranges::contains(trail.begin(), propagated_at, premise)) {
-                return {conclusion, ~premise};
+                return {~premise, conclusion}; // The propagated literal does not have to come first
             }
         }
         throw ExternalPropagatorError("Asked for the reason of a literal the theory did not propagate");
@@ -259,6 +259,39 @@ TEST(SAT_ExternalPropagator_PropagationLeadsToConflict_Unsat) {
     // As above, but the clause (1 or -4) makes the problem unsatisfiable, while the clauses alone are satisfiable.
     ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}, {1, -4, 0}}), Result::UNSAT);
+}
+
+TEST(SAT_ExternalPropagator_ConflictDependsOnPropagation) {
+    // 1 forces 3 by a clause and 2 by the theory, and then 4 and -4, so -1 is forced.
+    // The conflict depends on both 2 and 3, so to find its cause, the solver needs the theory's reason for 2.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {-2, -3, 4, 0}, {-2, -3, -4, 0}}), Result::SAT);
+}
+
+TEST(SAT_ExternalPropagator_ConflictDependsOnPropagation_Unsat) {
+    // As above, but the clauses (1 or 5) and (1 or -5) force 1, so the problem is unsatisfiable,
+    // while the clauses alone are satisfiable.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {-2, -3, 4, 0}, {-2, -3, -4, 0}, {1, 5, 0}, {1, -5, 0}}),
+              Result::UNSAT);
+}
+
+TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation) {
+    // 1 forces 3 by a clause and 2 by the theory, which also says 3 -> -2, so -1 is forced.
+    // The theory finds the violation of 3 -> -2 only when it checks a model, after the solver has made decisions
+    // above the level of 1. The solver then backtracks to that level, and to find the cause of the conflict, it needs
+    // the theory's reason for 2.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}, {dimacs_literal(3), dimacs_literal(-2)}},
+                             {dimacs_literal(1)});
+    ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {4, 5, 0}}), Result::SAT);
+}
+
+TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation_Unsat) {
+    // As above, but the clauses (1 or 6) and (1 or -6) force 1, so the problem is unsatisfiable,
+    // while the clauses alone are satisfiable.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}, {dimacs_literal(3), dimacs_literal(-2)}},
+                             {dimacs_literal(1)});
+    ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {4, 5, 0}, {1, 6, 0}, {1, -6, 0}}), Result::UNSAT);
 }
 
 TEST(SAT_Statistics_PigeonHole) {
