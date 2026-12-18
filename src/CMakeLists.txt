@@ -1,6 +1,7 @@
 add_library(libsamet)
 target_sources(libsamet
     PRIVATE
+        cli/CommandLine.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
         frontend/smt/SemanticContext.cpp

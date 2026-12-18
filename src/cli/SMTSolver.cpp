@@ -1,25 +1,26 @@
+#include <cli/CommandLine.hpp>
 #include <frontend/smt/Interpreter.hpp>
 
-#include <cstddef>
-#include <filesystem>
+#include <algorithm>
 #include <iostream>
-#include <span>
 #include <string_view>
+#include <vector>
 
 using namespace samet;
 
 int main( int argc, char * argv[] ) {
-    std::span<char *> args(argv, static_cast<std::size_t>(argc));
-    if (not args.empty()) { args = args.subspan(1); } // Skip the program name
-    bool const print_statistics = not args.empty() and std::string_view(args.front()) == "--stats";
-    if (print_statistics) { args = args.subspan(1); }
-    if (args.size() != 1) {
-        std::cerr << "Usage: samet [--stats] <filepath>\n";
+    std::vector<std::string_view> const args(argv + std::min(argc, 1), argv + argc); // Skip the program name
+    auto const options = cli::parse_command_line(args);
+    if (not options) {
+        std::cerr << options.error() << '\n' << cli::usage();
         return 1;
     }
+    if (options->show_help) {
+        std::cout << cli::usage();
+        return 0;
+    }
 
-    std::filesystem::path const filepath = args.front();
-
-    frontend::smt::Interpreter(print_statistics ? &std::cerr : nullptr).interpret_file(filepath);
+    auto const statistics_output = options->print_statistics ? &std::cerr : nullptr;
+    frontend::smt::Interpreter(statistics_output).interpret_file(options->input_file.value());
     return 0;
 }
