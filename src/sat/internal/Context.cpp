@@ -7,7 +7,9 @@
 #include <utils/Tracing.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <ranges>
+#include <vector>
 
 #ifdef TRACING_ENABLED
 #include <sat/Formatting.hpp>
@@ -16,6 +18,19 @@
 #endif
 
 namespace samet::sat::internal {
+
+namespace {
+/// Returns the literals sorted and without duplicates, or nothing if the clause is a tautology
+std::optional<std::vector<Literal>> normalize(Clause clause) {
+    auto literals = std::move(clause).as_vector_of_literals();
+    std::sort(literals.begin(), literals.end());
+    literals.erase(std::unique(literals.begin(), literals.end()), literals.end());
+    if (std::ranges::adjacent_find(literals, [](Literal l1, Literal l2) { return l1 == ~l2; }) != literals.end()) {
+        return std::nullopt;
+    }
+    return literals;
+}
+} // namespace
 
 Context::Context() : conflict_analysis(*this), propagation_queue(trail), external_propagator_proxy(this) {}
 
@@ -294,12 +309,10 @@ Result Context::add_original_clause(Clause clause) {
     for (Literal lit : clause) {
         add_var(lit.var());
     }
-    auto literals = std::move(clause).as_vector_of_literals();
-    // sort and remove duplicates
-    std::sort(literals.begin(), literals.end());
-    literals.erase(std::unique(literals.begin(), literals.end()), literals.end());
+    auto normalized = normalize(std::move(clause));
     // Ignore tautological clauses
-    if (std::ranges::adjacent_find(literals, [](Literal l1, Literal l2) { return l1 == ~l2; }) != literals.end()) { return Result::UNKNOWN; }
+    if (not normalized) { return Result::UNKNOWN; }
+    auto & literals = normalized.value();
     // Ignore satisfied clauses
     if (std::ranges::any_of(literals, [this](Literal l) { return assignment.is_true(l); })) { return Result::UNKNOWN; }
     // Remove falsified literals
