@@ -17,23 +17,19 @@ jobs:
       matrix:
         include:
           - name: GCC
-            build_type: Debug
-            packages: g++
-            cxx: g++
-          - name: GCC
             build_type: Release
             packages: g++
             cxx: g++
-          - name: Clang + libc++
-            build_type: Debug
-            packages: clang libc++-dev libc++abi-dev
-            cxx: clang++
-            cxxflags: -stdlib=libc++
           - name: Clang + libc++
             build_type: Release
             packages: clang libc++-dev libc++abi-dev
             cxx: clang++
             cxxflags: -stdlib=libc++
+          - name: Clang + libstdc++
+            build_type: Release
+            packages: clang g++
+            cxx: clang++
+            cxxflags: -stdlib=libstdc++
           - name: GCC + sanitizers
             build_type: Debug
             packages: g++
