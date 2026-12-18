@@ -311,28 +311,28 @@ Integer Integer::parse(std::string_view const sv) {
         throw std::invalid_argument("sign without digits");
     }
 
-    while (pos < sv.size() && sv[pos] == '0') {
-        ++pos;
+    // Read the digits in chunks that fit into int64_t, whose maximum has 19 digits. Only the first chunk can be
+    // shorter, or even empty, and the result is still zero when it is read, so all chunks are scaled the same way.
+    constexpr size_t chunk_size = 18;
+    constexpr int64_t chunk_scale = 1'000'000'000'000'000'000; // 10^chunk_size
+    Integer result{0};
+    size_t chunk_start = pos;
+    size_t chunk_end = pos + (sv.size() - pos) % chunk_size;
+    while (chunk_start < sv.size()) {
+        int64_t chunk = 0;
+        for (char const c : sv.substr(chunk_start, chunk_end - chunk_start)) {
+            chunk = chunk * 10 + (c - '0');
+        }
+        result *= Integer(chunk_scale);
+        result += Integer(chunk);
+        chunk_start = chunk_end;
+        chunk_end += chunk_size;
     }
 
-    std::string_view const digits = sv.substr(pos);
-    if (digits.empty()) { return Integer{0}; }
-
-    // int64 max and min values have 19 digits
-    if (digits.size() - pos < 19) {
-        int64_t value = 0;
-
-        for (char const c : digits) {
-            value = value * 10 + (c - '0');
-        }
-
-        if (negative) {
-            value = -value;
-        }
-
-        return Integer(value);
+    if (negative) {
+        result.negate();
     }
-    TODO;
+    return result;
 }
 
 void Integer::exact_divide(uint64_t const divisor) {

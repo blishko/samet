@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <string>
 
 using namespace samet;
 
@@ -62,4 +63,24 @@ TEST(Integers_Negate_Int64Min) {
     EXPECT_EQ(value, Integer{std::numeric_limits<int64_t>::min()});
     value.negate();
     EXPECT_EQ(value, Integer{std::numeric_limits<int64_t>::max()} + Integer{1});
+}
+
+TEST(Integers_Parse) {
+    EXPECT_EQ(Integer::parse("0"), Integer{0});
+    EXPECT_EQ(Integer::parse("-0"), Integer{0});
+    EXPECT_EQ(Integer::parse("+42"), Integer{42});
+    EXPECT_EQ(Integer::parse("-000123"), Integer{-123});
+    EXPECT_EQ(Integer::parse("999999999999999999"), Integer{999'999'999'999'999'999});
+    EXPECT_EQ(Integer::parse("9223372036854775807"), Integer{std::numeric_limits<int64_t>::max()});
+    EXPECT_EQ(Integer::parse("-9223372036854775808"), Integer{std::numeric_limits<int64_t>::min()});
+}
+
+TEST(Integers_Parse_DoesNotFitInt64) {
+    Integer const expected = Integer{1234567890} * Integer{10'000'000'000} + Integer{1234567890};
+    EXPECT_EQ(Integer::parse("12345678901234567890"), expected);
+    EXPECT_EQ(Integer::parse("-12345678901234567890"), -expected);
+    EXPECT_EQ(Integer::parse("0012345678901234567890"), expected);
+    Integer const ten_to_ten{10'000'000'000};
+    EXPECT_EQ(Integer::parse("1" + std::string(35, '0')), ten_to_ten * ten_to_ten * ten_to_ten * Integer{100'000});
+    EXPECT_EQ(Integer::parse("1" + std::string(40, '0')), ten_to_ten * ten_to_ten * ten_to_ten * ten_to_ten);
 }

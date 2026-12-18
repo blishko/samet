@@ -51,6 +51,20 @@ TEST(SMT_LIB_Statistics) {
     EXPECT_TRUE(line.ends_with(")\n"));
 }
 
+TEST(SMT_LIB_LongDecimal) {
+    std::istringstream script{R"(
+    (set-logic QF_LRA)
+    (declare-fun x () Real)
+    (assert (= x 0.0012345678901234567890))
+    (assert (< x 0.0))
+    (check-sat)
+    )"
+    };
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    EXPECT_EQ(out.str(), "unsat\n");
+}
+
 TEST(SMT_LIB_InterpretFile_MissingFile) {
     auto const result = Interpreter{}.interpret_file("no/such/directory/input.smt2");
     EXPECT_FALSE(result.has_value());
