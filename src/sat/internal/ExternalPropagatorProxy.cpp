@@ -15,10 +15,9 @@ bool ExternalPropagatorProxy::cb_has_external_clause() {
     return propagator and propagator->cb_has_external_clause();
 }
 
-Clause ExternalPropagatorProxy::get_external_clause() {
+ExternalClause ExternalPropagatorProxy::get_external_clause() {
     assert(propagator);
-    auto literals = propagator->cb_add_external_clause();
-    return Clause(std::move(literals));
+    return propagator->cb_add_external_clause();
 }
 
 Clause ExternalPropagatorProxy::get_reason_clause(Literal const propagated_lit) const {

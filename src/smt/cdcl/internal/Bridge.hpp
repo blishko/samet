@@ -19,7 +19,7 @@ public:
     std::optional<sat::Literal> cb_propagate() override;
     bool cb_check_found_model(const std::vector<sat::Literal> & model) override;
     bool cb_has_external_clause() override;
-    std::vector<sat::Literal> cb_add_external_clause() override;
+    sat::ExternalClause cb_add_external_clause() override;
     std::vector<sat::Literal> cb_add_reason_clause(sat::Literal propagated_lit) override;
 private:
     void notify_literals();

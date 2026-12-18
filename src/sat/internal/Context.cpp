@@ -67,7 +67,7 @@ Result Context::check() {
             if (result.is_ok()) {
                 return Result::SAT;
             } else {
-                auto next_action = process_external_clause(Clause{std::move(result).get_conflict()});
+                auto next_action = process_external_clause(std::move(result).get_conflict());
                 if (next_action == NextAction::UNSAT) { return Result::UNSAT; }
                 VERIFY(next_action == NextAction::PROPAGATE);
                 res = Result::UNKNOWN; // continue with propagation in the next iteration
@@ -190,10 +190,10 @@ Clause Context::external_reason(Literal const lit) const {
     return reason;
 }
 
-Context::NextAction Context::process_external_clause(Clause clause) {
-    VERIFY(not clause.is_empty());
+Context::NextAction Context::process_external_clause(ExternalClause clause) {
+    VERIFY(not clause.literals.empty());
     ++stats.external_clauses;
-    auto normalized = normalize(std::move(clause));
+    auto normalized = normalize(Clause{std::move(clause.literals)});
     if (not normalized) { return NextAction::DECIDE; } // Ignore a tautology
     auto & literals = normalized.value();
     auto const level_of = [this](Literal const lit) { return implication_graph.decision_level(lit.var()); };
@@ -210,7 +210,7 @@ Context::NextAction Context::process_external_clause(Clause clause) {
     std::optional<Literal> const second = literals.size() > 1 ? std::optional{literals[1]} : std::nullopt;
     auto const ref = allocate_clause(Clause{std::move(literals)});
     if (second) {
-        attach_clause(ref, clauses::ClauseTag::ORIGINAL); // TODO: Enable forgettable external clauses
+        attach_clause(ref, clause.forgettable ? clauses::ClauseTag::LEARNT : clauses::ClauseTag::ORIGINAL);
         if (not assignment.is_false(*second) or assignment.is_true(first)) { return NextAction::DECIDE; }
     }
     // The clause became unit or false at the level of its second literal, or at level 0 if it has only one literal

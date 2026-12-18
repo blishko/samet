@@ -147,12 +147,12 @@ TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
         bool cb_has_external_clause() override {
             return not to_forbid.empty();
         }
-        std::vector<Literal> cb_add_external_clause() override {
+        ExternalClause cb_add_external_clause() override {
             if (to_forbid.empty())
                 throw ExternalPropagatorError{"Unexpected call to cb_add_external_clause"};
             Literal const lit = to_forbid.front();
             to_forbid.pop_front();
-            return {~lit};
+            return {.literals = {~lit}};
         }
 
         std::deque<Literal> to_forbid;
@@ -222,7 +222,8 @@ public:
     bool cb_check_found_model(std::vector<Literal> const & model) override {
         for (auto const [premise, conclusion] : implications) {
             if (std::ranges::contains(model, premise) and std::ranges::contains(model, ~conclusion)) {
-                violated.push_back({~premise, conclusion});
+                // Forgettable: the theory rejects every model that violates the implication
+                violated.push_back({.literals = {~premise, conclusion}, .forgettable = true});
                 return false;
             }
         }
@@ -230,12 +231,12 @@ public:
             return std::ranges::all_of(lemma.clause, [&](Literal const lit) { return std::ranges::contains(model, ~lit); });
         });
         if (lemma == lemmas.end()) { return true; }
-        violated.push_back(std::move(lemma->clause));
+        violated.push_back({.literals = std::move(lemma->clause)});
         lemmas.erase(lemma);
         return false;
     }
     bool cb_has_external_clause() override { return not violated.empty() or triggered_lemma() != lemmas.end(); }
-    std::vector<Literal> cb_add_external_clause() override {
+    ExternalClause cb_add_external_clause() override {
         if (not violated.empty()) {
             auto clause = std::move(violated.back());
             violated.pop_back();
@@ -245,7 +246,7 @@ public:
         if (lemma == lemmas.end()) { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
         auto clause = std::move(lemma->clause);
         lemmas.erase(lemma);
-        return clause;
+        return {.literals = std::move(clause)};
     }
 
 private:
@@ -262,7 +263,7 @@ private:
     std::vector<Lemma> lemmas;
     std::vector<Literal> trail;
     std::vector<std::size_t> decision_levels;
-    std::vector<std::vector<Literal>> violated;
+    std::vector<ExternalClause> violated;
 };
 } // namespace
 

@@ -28,22 +28,22 @@ public:
     [[nodiscard]] std::optional<Literal> cb_decide_polarity(Variable);
     [[nodiscard]] std::optional<Literal> cb_external_propagate();
     [[nodiscard]] bool cb_has_external_clause();
-    [[nodiscard]] Clause get_external_clause();
+    [[nodiscard]] ExternalClause get_external_clause();
     [[nodiscard]] Clause get_reason_clause(Literal propagated_lit) const;
 
     class CheckModelResult {
     public:
         struct OK{};
-        struct Conflict{std::vector<Literal> clause;};
+        struct Conflict{ExternalClause clause;};
 
         [[nodiscard]] bool is_ok() const { return std::holds_alternative<OK>(result); }
-        [[nodiscard]] std::vector<Literal> get_conflict() && {
+        [[nodiscard]] ExternalClause get_conflict() && {
             assert(std::holds_alternative<Conflict>(result));
             return std::get<Conflict>(std::move(result)).clause;
         }
 
         static CheckModelResult make_ok() { CheckModelResult instance; instance.result = OK{}; return instance; }
-        static CheckModelResult make_conflict(std::vector<Literal> clause) {
+        static CheckModelResult make_conflict(ExternalClause clause) {
             CheckModelResult instance;
             instance.result = Conflict{std::move(clause)};
             return instance;

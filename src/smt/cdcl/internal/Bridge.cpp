@@ -80,11 +80,12 @@ bool Bridge::cb_has_external_clause() {
     }
     std::unreachable();
 }
-std::vector<sat::Literal> Bridge::cb_add_external_clause() {
+sat::ExternalClause Bridge::cb_add_external_clause() {
     VERIFY(not theory_clauses.empty());
     auto clause = std::move(theory_clauses.back()).as_vector_of_literals();
     theory_clauses.pop_back();
-    return clause;
+    // The clauses are theory conflicts, which the theory finds again
+    return {.literals = std::move(clause), .forgettable = true};
 }
 std::vector<sat::Literal> Bridge::cb_add_reason_clause(sat::Literal propagated_lit) {
     SHOULD_BE_UNREACHABLE; // Should not be called at the moment, as we do not propagate anything yet

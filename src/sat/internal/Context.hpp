@@ -10,6 +10,7 @@
 #include "Trail.hpp"
 #include "Watchlists.hpp"
 
+#include <sat/ExternalPropagator.hpp>
 #include <sat/Solver.hpp>
 #include <utils/Macros.hpp>
 
@@ -61,7 +62,7 @@ private:
     /// Assigns the first literal from the external propagator that is not known yet; returns whether it found one
     bool check_external_propagate();
     NextAction check_external_clauses();
-    NextAction process_external_clause(Clause);
+    NextAction process_external_clause(ExternalClause);
 
     Result process_conflict(Conflict);
     void backtrack(dec_lev_t);
