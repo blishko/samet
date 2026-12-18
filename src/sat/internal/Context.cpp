@@ -7,6 +7,8 @@
 #include <utils/Tracing.hpp>
 
 #include <algorithm>
+#include <functional>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <vector>
@@ -192,41 +194,31 @@ Clause Context::external_reason(Literal const lit) const {
 Context::NextAction Context::process_external_clause(Clause clause) {
     VERIFY(not clause.is_empty());
     ++stats.external_clauses;
-    // TODO: Ensure the clause is normalized
-    // TODO: Unify with add_original_clause?
-    auto const tag = clauses::ClauseTag::ORIGINAL; // TODO: Enable forgettable external clauses
-    auto const maybe_min_level_where_satisfied = [&] {
-        std::optional<dec_lev_t> satisfied_at = std::nullopt;
-        for (Literal l : clause) {
-            if (not assignment.is_true(l)) { continue; }
-            auto level = implication_graph.decision_level(l.var());
-            if (not satisfied_at or satisfied_at.value() > level) { satisfied_at = level; }
-        }
-        return satisfied_at;
-    }();
-    if (maybe_min_level_where_satisfied) {
-        if (maybe_min_level_where_satisfied.value() == 0) {
-            return NextAction::DECIDE; // Satisfied at level 0 -> We can ignore it
-        }
-        if (clause.size() == 1) {
-            TODO;
-        }
-        attach_clause(allocate_clause(std::move(clause)), tag);
-        return NextAction::DECIDE;
+    auto normalized = normalize(std::move(clause));
+    if (not normalized) { return NextAction::DECIDE; } // Ignore a tautology
+    auto & literals = normalized.value();
+    auto const level_of = [this](Literal const lit) { return implication_graph.decision_level(lit.var()); };
+    if (std::ranges::any_of(literals, [&](Literal const l) { return assignment.is_true(l) and level_of(l) == 0; })) {
+        return NextAction::DECIDE; // Ignore a clause satisfied at level 0
     }
-    // Here we know the clause is not satisfied, let's check if it is falsified
-    if (bool const falsified = std::ranges::all_of(clause, [&](Literal const l) { return assignment.is_false(l); })) {
-        dec_lev_t const max_decision_level = std::ranges::max(
-            clause | std::views::transform([this](Literal const lit) { return implication_graph.decision_level(lit.var()); })
-        );
-        if (max_decision_level < current_decision_level()) {
-            backtrack(max_decision_level);
-        }
-
-        auto const ref = allocate_clause(std::move(clause));
-        // TODO: attach this clause as well or not?
-        auto res = process_conflict(Conflict{ref});
-        switch (res) {
+    // Watch the two literals that become false last: those that are not false, then false ones from the highest level
+    auto const watch_priority = [&](Literal const l) {
+        return assignment.is_false(l) ? level_of(l) : std::numeric_limits<dec_lev_t>::max();
+    };
+    std::ranges::partial_sort(literals, std::ranges::next(literals.begin(), 2, literals.end()), std::ranges::greater{},
+                              watch_priority);
+    Literal const first = literals[0];
+    std::optional<Literal> const second = literals.size() > 1 ? std::optional{literals[1]} : std::nullopt;
+    auto const ref = allocate_clause(Clause{std::move(literals)});
+    if (second) {
+        attach_clause(ref, clauses::ClauseTag::ORIGINAL); // TODO: Enable forgettable external clauses
+        if (not assignment.is_false(*second) or assignment.is_true(first)) { return NextAction::DECIDE; }
+    }
+    // The clause became unit or false at the level of its second literal, or at level 0 if it has only one literal
+    dec_lev_t const level = second ? level_of(*second) : 0;
+    if (level < current_decision_level()) { backtrack(level); }
+    if (assignment.is_false(first)) {
+        switch (process_conflict(Conflict{ref})) {
             case Result::UNSAT:
                 return NextAction::UNSAT;
             case Result::UNKNOWN:
@@ -235,16 +227,9 @@ Context::NextAction Context::process_external_clause(Clause clause) {
                 SHOULD_BE_UNREACHABLE;
         }
     }
-    // Here we know the clause is not satisfied nor falsified -> just do what you would do with original clause
-    if (clause.size() == 1) {
-        backtrack(0);
-        process_assigned_literal(clause[0], implication_graph::Reason::from_unit_clause());
-        return NextAction::PROPAGATE;
-    }
-    // TODO: We can propagate if there is only one non-falsified literal
-    attach_clause(allocate_clause(std::move(clause)), tag);
-    return NextAction::DECIDE;
-
+    auto const reason = level == 0 ? implication_graph::Reason::from_unit_clause() : implication_graph::Reason::from_clause(ref);
+    process_assigned_literal(first, reason);
+    return NextAction::PROPAGATE;
 }
 
 std::optional<Literal> Context::decide() {

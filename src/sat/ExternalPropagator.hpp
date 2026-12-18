@@ -28,6 +28,7 @@ public:
     virtual std::optional<Literal> cb_propagate() { return std::nullopt; }
     virtual bool cb_check_found_model(const std::vector<Literal> & model) { return true; }
     virtual bool cb_has_external_clause() { return false; }
+    /// Returns a clause for the solver to keep, which may be unit or false under the current assignment
     virtual std::vector<Literal> cb_add_external_clause() { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
     /// Returns a clause with propagated_lit whose other literals were false when cb_propagate returned propagated_lit.
     /// Called while propagated_lit is assigned, but possibly before it is notified.

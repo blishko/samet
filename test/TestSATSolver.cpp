@@ -171,16 +171,22 @@ TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
 namespace {
 /// A theory of implications between literals. It propagates the conclusion of each implication whose premise is true,
 /// explains the propagated literals, and rejects models that violate an implication.
-/// It can also make the solver decide the given literals first.
+/// It can also make the solver decide the given literals first, and send each lemma once: when its trigger is true,
+/// or when a model violates it.
 class ImplicationTheory : public ExternalPropagator {
 public:
     struct Implication {
         Literal premise;
         Literal conclusion;
     };
+    struct Lemma {
+        std::vector<Literal> trigger;
+        std::vector<Literal> clause;
+    };
 
-    explicit ImplicationTheory(std::vector<Implication> implications, std::vector<Literal> decisions = {})
-        : implications(std::move(implications)), decisions(std::move(decisions)) {}
+    explicit ImplicationTheory(std::vector<Implication> implications, std::vector<Literal> decisions = {},
+                               std::vector<Lemma> lemmas = {})
+        : implications(std::move(implications)), decisions(std::move(decisions)), lemmas(std::move(lemmas)) {}
 
     void notify_assignment(std::vector<Literal> const & lits) override {
         trail.insert(trail.end(), lits.begin(), lits.end());
@@ -220,27 +226,51 @@ public:
                 return false;
             }
         }
-        return true;
+        auto const lemma = std::ranges::find_if(lemmas, [&](Lemma const & lemma) {
+            return std::ranges::all_of(lemma.clause, [&](Literal const lit) { return std::ranges::contains(model, ~lit); });
+        });
+        if (lemma == lemmas.end()) { return true; }
+        violated.push_back(std::move(lemma->clause));
+        lemmas.erase(lemma);
+        return false;
     }
-    bool cb_has_external_clause() override { return not violated.empty(); }
+    bool cb_has_external_clause() override { return not violated.empty() or triggered_lemma() != lemmas.end(); }
     std::vector<Literal> cb_add_external_clause() override {
-        if (violated.empty()) { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
-        auto clause = std::move(violated.back());
-        violated.pop_back();
+        if (not violated.empty()) {
+            auto clause = std::move(violated.back());
+            violated.pop_back();
+            return clause;
+        }
+        auto const lemma = triggered_lemma();
+        if (lemma == lemmas.end()) { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
+        auto clause = std::move(lemma->clause);
+        lemmas.erase(lemma);
         return clause;
     }
 
 private:
     [[nodiscard]] bool is_true(Literal const lit) const { return std::ranges::contains(trail, lit); }
     [[nodiscard]] bool is_assigned(Literal const lit) const { return is_true(lit) or is_true(~lit); }
+    [[nodiscard]] std::vector<Lemma>::iterator triggered_lemma() {
+        return std::ranges::find_if(lemmas, [this](Lemma const & lemma) {
+            return std::ranges::all_of(lemma.trigger, [this](Literal const lit) { return is_true(lit); });
+        });
+    }
 
     std::vector<Implication> implications;
     std::vector<Literal> decisions;
+    std::vector<Lemma> lemmas;
     std::vector<Literal> trail;
     std::vector<std::size_t> decision_levels;
     std::vector<std::vector<Literal>> violated;
 };
 } // namespace
+
+std::vector<Literal> dimacs_literals(std::vector<int> const & lits) {
+    std::vector<Literal> res;
+    std::ranges::transform(lits, std::back_inserter(res), dimacs_literal);
+    return res;
+}
 
 Result solve_with_theory(ExternalPropagator & theory, std::vector<std::vector<int>> const & dimacs_clauses) {
     ExternalSolver solver;
@@ -292,6 +322,36 @@ TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation_Unsat) {
     ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}, {dimacs_literal(3), dimacs_literal(-2)}},
                              {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {4, 5, 0}, {1, 6, 0}, {1, -6, 0}}), Result::UNSAT);
+}
+
+TEST(SAT_ExternalPropagator_LemmaForcesLiteral) {
+    // The clauses force -1, -2 and -3, so the lemma (1 or 2 or 3) makes the problem unsatisfiable.
+    // The theory makes the solver decide -1 and -2, then sends the lemma once, which then forces 3.
+    ImplicationTheory theory({}, dimacs_literals({-1, -2, -3}), {{dimacs_literals({-1, -2}), dimacs_literals({1, 2, 3})}});
+    ASSERT_EQ(solve_with_theory(theory, {{-1, 4, 0}, {-1, -4, 0}, {-2, 5, 0}, {-2, -5, 0}, {-3, 6, 0}, {-3, -6, 0}}),
+              Result::UNSAT);
+}
+
+TEST(SAT_ExternalPropagator_SatisfiedLemmaBecomesFalse) {
+    // The clauses force -1 and -2, so the lemmas (1 or 2 or 3) and (2 or -3) make the problem unsatisfiable.
+    // The theory makes the solver decide -1, -2 and 3, then sends both lemmas once: the first is satisfied by 3,
+    // the second is false and makes the solver backtrack and assign -3, which falsifies the first.
+    ImplicationTheory theory({}, dimacs_literals({-1, -2, 3}),
+                             {{dimacs_literals({-1, -2, 3}), dimacs_literals({1, 2, 3})},
+                              {dimacs_literals({-1, -2, 3}), dimacs_literals({2, -3})}});
+    ASSERT_EQ(solve_with_theory(theory, {{-1, 4, 0}, {-1, -4, 0}, {-2, 5, 0}, {-2, -5, 0}}), Result::UNSAT);
+}
+
+TEST(SAT_ExternalPropagator_FalseLemmaIsKept) {
+    // The clauses force -1, -3 and -4, so the lemma (1 or 3 or 4) makes the problem unsatisfiable.
+    // The theory makes the solver decide -1 and -2, which forces -3 and -4, and sends the lemma once, when it is false.
+    // The solver learns (1 or 2) from it and backtracks. It must keep the lemma: when the theory then makes it decide -3,
+    // the lemma forces 4.
+    ImplicationTheory theory({}, dimacs_literals({-1, -2, -3, -4}),
+                             {{dimacs_literals({-1, -3, -4}), dimacs_literals({1, 3, 4})}});
+    ASSERT_EQ(solve_with_theory(theory, {{2, -3, 0}, {2, -4, 0}, {-1, 5, 0}, {-1, -5, 0}, {-3, 6, 0}, {-3, -6, 0},
+                                         {-4, 7, 0}, {-4, -7, 0}}),
+              Result::UNSAT);
 }
 
 TEST(SAT_Statistics_PigeonHole) {
