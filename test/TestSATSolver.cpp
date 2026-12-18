@@ -5,8 +5,13 @@
 #include <utils/StrongTypes.hpp>
 
 #include <algorithm>
+#include <cassert>
+#include <cstddef>
 #include <deque>
+#include <iterator>
+#include <optional>
 #include <span>
+#include <vector>
 
 using namespace samet::sat;
 
@@ -90,6 +95,13 @@ TEST(SAT_PigeonHole_ElevenPigeons_ElevenHoles) {
     ASSERT_EQ(res, Result::SAT);
 }
 
+Literal dimacs_literal(int const lit) {
+    assert(lit != 0);
+    bool const positive = lit > 0;
+    unsigned const var = (positive ? lit : -lit) - 1;
+    return Literal{Variable{var}, positive ? Sign::POSITIVE : Sign::NEGATIVE};
+}
+
 std::vector<Clause> from_dimacs(std::vector<std::vector<int>> const & dimacs_clauses) {
     std::vector<Clause> clauses;
     clauses.reserve(dimacs_clauses.size());
@@ -99,12 +111,7 @@ std::vector<Clause> from_dimacs(std::vector<std::vector<int>> const & dimacs_cla
         }
         std::vector<Literal> literals;
         literals.reserve(clause.size());
-        std::ranges::transform(std::span(clause.data(), clause.size() - 1), std::back_inserter(literals), [](int const lit) {
-            assert(lit != 0);
-            bool const positive = lit > 0;
-            unsigned const var = (positive ? lit : -lit) - 1;
-            return Literal{Variable{var}, positive ? Sign::POSITIVE : Sign::NEGATIVE};
-        });
+        std::ranges::transform(std::span(clause.data(), clause.size() - 1), std::back_inserter(literals), dimacs_literal);
         clauses.emplace_back(std::move(literals));
     }
     return clauses;
@@ -159,6 +166,99 @@ TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
     // found so far, can make the problem unsatisfiable
     EXPECT_TRUE(solver.statistics().external_clauses > 0);
     EXPECT_TRUE(solver.statistics().conflicts > 0);
+}
+
+namespace {
+/// A theory of implications between literals. It propagates the conclusion of each implication whose premise is true,
+/// explains the propagated literals, and rejects models that violate an implication.
+/// It can also make the solver decide the given literals first.
+class ImplicationTheory : public ExternalPropagator {
+public:
+    struct Implication {
+        Literal premise;
+        Literal conclusion;
+    };
+
+    explicit ImplicationTheory(std::vector<Implication> implications, std::vector<Literal> decisions = {})
+        : implications(std::move(implications)), decisions(std::move(decisions)) {}
+
+    void notify_assignment(std::vector<Literal> const & lits) override {
+        trail.insert(trail.end(), lits.begin(), lits.end());
+    }
+    void notify_new_decision_level() override { decision_levels.push_back(trail.size()); }
+    void notify_backtrack(std::size_t const level) override {
+        if (level >= decision_levels.size()) { return; }
+        trail.erase(trail.begin() + static_cast<std::ptrdiff_t>(decision_levels[level]), trail.end());
+        decision_levels.resize(level);
+    }
+
+    std::optional<Literal> cb_decide() override {
+        auto const it = std::ranges::find_if(decisions, [this](Literal const lit) { return not is_assigned(lit); });
+        return it == decisions.end() ? std::nullopt : std::optional{*it};
+    }
+    std::optional<Literal> cb_propagate() override {
+        for (auto const [premise, conclusion] : implications) {
+            if (is_true(premise) and not is_assigned(conclusion)) { return conclusion; }
+        }
+        return std::nullopt;
+    }
+    std::vector<Literal> cb_add_reason_clause(Literal const propagated) override {
+        // Only a premise assigned before the propagated literal explains it.
+        // The trail is the part of the solver's trail the theory has been told about, so it may not contain the literal yet.
+        auto const propagated_at = std::ranges::find(trail, propagated);
+        for (auto const [premise, conclusion] : implications) {
+            if (conclusion == propagated and std::ranges::contains(trail.begin(), propagated_at, premise)) {
+                return {conclusion, ~premise};
+            }
+        }
+        throw ExternalPropagatorError("Asked for the reason of a literal the theory did not propagate");
+    }
+    bool cb_check_found_model(std::vector<Literal> const & model) override {
+        for (auto const [premise, conclusion] : implications) {
+            if (std::ranges::contains(model, premise) and std::ranges::contains(model, ~conclusion)) {
+                violated.push_back({~premise, conclusion});
+                return false;
+            }
+        }
+        return true;
+    }
+    bool cb_has_external_clause() override { return not violated.empty(); }
+    std::vector<Literal> cb_add_external_clause() override {
+        if (violated.empty()) { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
+        auto clause = std::move(violated.back());
+        violated.pop_back();
+        return clause;
+    }
+
+private:
+    [[nodiscard]] bool is_true(Literal const lit) const { return std::ranges::contains(trail, lit); }
+    [[nodiscard]] bool is_assigned(Literal const lit) const { return is_true(lit) or is_true(~lit); }
+
+    std::vector<Implication> implications;
+    std::vector<Literal> decisions;
+    std::vector<Literal> trail;
+    std::vector<std::size_t> decision_levels;
+    std::vector<std::vector<Literal>> violated;
+};
+} // namespace
+
+TEST(SAT_ExternalPropagator_PropagationLeadsToConflict) {
+    // The clauses force -2, so the theory's implication 1 -> 2 forces -1, and then (1 or 4) forces 4.
+    // The theory makes the solver decide 1 first, so that propagating 2 leads to a conflict.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ExternalSolver solver;
+    solver.connect_external_propagator(&theory);
+    auto const res = solver.check(from_dimacs({{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}}));
+    ASSERT_EQ(res, Result::SAT);
+}
+
+TEST(SAT_ExternalPropagator_PropagationLeadsToConflict_Unsat) {
+    // As above, but the clause (1 or -4) makes the problem unsatisfiable, while the clauses alone are satisfiable.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ExternalSolver solver;
+    solver.connect_external_propagator(&theory);
+    auto const res = solver.check(from_dimacs({{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}, {1, -4, 0}}));
+    ASSERT_EQ(res, Result::UNSAT);
 }
 
 TEST(SAT_Statistics_PigeonHole) {

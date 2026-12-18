@@ -47,12 +47,13 @@ private:
     std::optional<Literal> decide();
     void process_assigned_literal(Literal lit, implication_graph::Reason reason);
 
-    // Methods related to external hooks
-    Result check_external_info();
-    Result check_external_propagate();
-    Result check_external_clauses();
-
-    enum struct NextAction : char {UNDEF, PROPAGATE, DECIDE, UNSAT};
+    // Methods related to external hooks. They do not propagate:
+    // when one of them assigns a literal, it returns right away, and check() propagates the literal.
+    enum struct NextAction : char {PROPAGATE, DECIDE, UNSAT};
+    NextAction check_external_info();
+    /// Assigns the first literal from the external propagator that is not known yet; returns whether it found one
+    bool check_external_propagate();
+    NextAction check_external_clauses();
     NextAction process_external_clause(Clause);
 
     Result process_conflict(Conflict);

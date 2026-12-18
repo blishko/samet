@@ -30,10 +30,9 @@ Result Context::check() {
             res = process_conflict(maybeConflict.value());
             continue;
         }
-        res = check_external_info();
-        if (res != Result::UNKNOWN) {
-            continue;
-        }
+        auto const next_action = check_external_info();
+        if (next_action == NextAction::UNSAT) { return Result::UNSAT; }
+        if (next_action == NextAction::PROPAGATE) { continue; }
         if (current_decision_level() == 0) {
             remove_satisfied_clauses();
         }
@@ -136,73 +135,33 @@ void Context::process_assigned_literal(Literal const lit, implication_graph::Rea
     propagation_queue.push_back(lit);
 }
 
-Result Context::check_external_info() {
-    if (not external_propagator_proxy.has_propagator())
-        return Result::UNKNOWN;
-    auto const propagate_result = check_external_propagate();
-    if (propagate_result == Result::UNSAT) { return Result::UNSAT; }
-    VERIFY(propagate_result == Result::UNKNOWN);
-    auto const external_clauses_result = check_external_clauses();
-    // TODO: If we have propagated something while checking external clauses, we could try another round of external propagate
-    return external_clauses_result;
-
+Context::NextAction Context::check_external_info() {
+    if (not external_propagator_proxy.has_propagator()) { return NextAction::DECIDE; }
+    if (check_external_propagate()) { return NextAction::PROPAGATE; }
+    return check_external_clauses();
 }
 
-Result Context::check_external_propagate() {
+bool Context::check_external_propagate() {
     VERIFY(external_propagator_proxy.has_propagator());
     external_propagator_proxy.notify_assignments();
-    auto maybeLiteral = external_propagator_proxy.cb_external_propagate();
-    while (maybeLiteral) {
+    while (auto const maybeLiteral = external_propagator_proxy.cb_external_propagate()) {
         Literal const lit = *maybeLiteral;
-        if (assignment.is_true(lit)) {
-            // skip, already known
-        } else if (assignment.is_false(lit)) {
-            TODO; // conflict
-        } else {
-            assert(not assignment.has_value(lit));
-            process_assigned_literal(lit, implication_graph::Reason::from_external_propagator());
-            auto maybe_conflict = propagate();
-            if (maybe_conflict) {
-                // NOTE: Let's stop with external propagation even if we only backtrack (to fix the conflict).
-                return process_conflict(*maybe_conflict);
-            }
-        }
-        external_propagator_proxy.notify_assignments();
-        maybeLiteral = external_propagator_proxy.cb_external_propagate();
+        if (assignment.is_true(lit)) { continue; } // skip, already known
+        if (assignment.is_false(lit)) { TODO; } // conflict
+        process_assigned_literal(lit, implication_graph::Reason::from_external_propagator());
+        return true;
     }
-    return Result::UNKNOWN;
+    return false;
 }
 
-Result Context::check_external_clauses() {
+Context::NextAction Context::check_external_clauses() {
     VERIFY(external_propagator_proxy.has_propagator());
     external_propagator_proxy.notify_assignments();
-    bool external_clause_exists = external_propagator_proxy.cb_has_external_clause();
-    while (external_clause_exists) {
-        auto clause = external_propagator_proxy.get_external_clause();
-        auto const result = process_external_clause(std::move(clause));
-        switch (result) {
-            case NextAction::UNDEF:
-                SHOULD_BE_UNREACHABLE;
-            case NextAction::PROPAGATE: {
-                while (true) {
-                    auto maybeConflict = propagate();
-                    if (not maybeConflict)
-                        break;
-                    auto const res = process_conflict(*maybeConflict);
-                    if (res == Result::UNSAT)
-                        return res;
-                    VERIFY(not propagation_queue.is_empty());
-                }
-            }
-            case NextAction::DECIDE:
-                break;
-            case NextAction::UNSAT:
-                return Result::UNSAT;
-        }
-        external_propagator_proxy.notify_assignments();
-        external_clause_exists = external_propagator_proxy.cb_has_external_clause();
+    while (external_propagator_proxy.cb_has_external_clause()) {
+        auto const next_action = process_external_clause(external_propagator_proxy.get_external_clause());
+        if (next_action != NextAction::DECIDE) { return next_action; }
     }
-    return Result::UNKNOWN;
+    return NextAction::DECIDE;
 }
 
 Context::NextAction Context::process_external_clause(Clause clause) {
