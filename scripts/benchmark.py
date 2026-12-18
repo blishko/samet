@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Runs samet on SMT-LIB benchmarks and records answers, CPU times and statistics.
+
+BENCHMARKS are .smt2 files, directories (searched recursively for .smt2 files),
+or text files listing one benchmark path per line (relative to the current
+directory; empty lines and lines starting with # are ignored).
+
+Each benchmark is classified as:
+  wrong        sat or unsat, contradicting the expected status (even if the solver fails afterwards)
+  timeout      the CPU time limit was reached
+  unsupported  the solver hit a missing implementation
+  error        anything else that is not an answer, e.g., a crash or a parse error
+  solved       sat or unsat, matching the expected status (or no status is known)
+  unknown      the solver answered unknown
+
+Example, run from the repository root:
+  scripts/benchmark.py --solver build/src/samet --output results.csv benchmarks/non-incremental/QF_LRA
+
+Exits with 1 if any answer is wrong.
+"""
+
+import argparse
+import concurrent.futures
+import csv
+import os
+import pathlib
+import re
+import resource
+import signal
+import subprocess
+import sys
+from collections import Counter
+
+STATUS_PATTERN = re.compile(r"\(set-info\s+:status\s+(sat|unsat|unknown)\s*\)")
+STATISTIC_PATTERN = re.compile(r":([\w-]+)\s+([^\s)]+)")
+RESULTS = ["solved", "wrong", "unknown", "timeout", "unsupported", "error"]
+
+
+def collect_benchmarks(paths):
+    benchmarks = set()
+    for path in paths:
+        if path.is_dir():
+            benchmarks.update(path.rglob("*.smt2"))
+        elif path.suffix == ".smt2":
+            benchmarks.add(path)
+        else:
+            lines = (line.strip() for line in path.read_text().splitlines())
+            benchmarks.update(pathlib.Path(line) for line in lines if line and not line.startswith("#"))
+    return sorted(benchmarks)
+
+
+def expected_status(path):
+    with open(path, errors="replace") as file:
+        for line in file:
+            match = STATUS_PATTERN.search(line)
+            if match:
+                return match.group(1)
+    return "unknown"
+
+
+def classify(expected, answer, returncode, stderr, timed_out):
+    if {expected, answer} == {"sat", "unsat"}:
+        return "wrong"
+    if timed_out:
+        return "timeout"
+    if "Missing implementation" in stderr:
+        return "unsupported"
+    if returncode != 0 or answer not in ("sat", "unsat", "unknown"):
+        return "error"
+    return "unknown" if answer == "unknown" else "solved"
+
+
+def run_benchmark(solver, path, cpu_limit, memory_limit):
+    """Runs the solver on one benchmark. Must run in a single-threaded process, one benchmark at a time."""
+
+    def set_limits():
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit + 1))
+        resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
+
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    try:
+        process = subprocess.run([solver, "--stats", path], capture_output=True, text=True, errors="replace",
+                                 preexec_fn=set_limits, timeout=2 * cpu_limit + 10)
+        stdout, stderr, returncode = process.stdout, process.stderr, process.returncode
+    except subprocess.TimeoutExpired:  # Safety net, e.g., if the solver is blocked
+        stdout, stderr, returncode = "", "", None
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu_time = (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
+    timed_out = returncode is None or returncode == -signal.SIGXCPU
+
+    statistics = {}
+    details = []
+    for line in stderr.splitlines():
+        if line.startswith("(:"):
+            statistics.update(STATISTIC_PATTERN.findall(line))
+        elif line.strip():
+            details.append(line.strip())
+    answer = stdout.strip()
+    expected = expected_status(path)
+    return {
+        "benchmark": str(path),
+        "expected": expected,
+        "answer": answer,
+        "result": classify(expected, answer, returncode, stderr, timed_out),
+        "cpu_time": round(cpu_time, 3),
+        "exit_code": returncode,
+        "detail": details[-1][:200] if details else "",  # E.g., where a missing implementation is
+        **statistics,
+    }
+
+
+def write_results(file, results):
+    results = sorted(results, key=lambda result: result["benchmark"])
+    writer = csv.DictWriter(file, fieldnames=list(dict.fromkeys(key for result in results for key in result)))
+    writer.writeheader()
+    writer.writerows(results)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("benchmarks", nargs="+", type=pathlib.Path, help="files, directories or lists of files")
+    parser.add_argument("--solver", required=True, type=pathlib.Path, help="the samet binary")
+    parser.add_argument("--output", required=True, type=pathlib.Path, help="CSV file for the results")
+    parser.add_argument("--cpu-limit", type=int, default=10, help="CPU seconds per benchmark (default: 10)")
+    parser.add_argument("--memory-limit", type=int, default=2048, help="MiB per benchmark (default: 2048)")
+    parser.add_argument("--jobs", type=int, default=3, help="benchmarks run in parallel (default: 3)")
+    args = parser.parse_args()
+
+    benchmarks = collect_benchmarks(args.benchmarks)
+    if not benchmarks:
+        sys.exit("No benchmarks found")
+    missing = [benchmark for benchmark in benchmarks if not benchmark.is_file()]
+    if missing:
+        sys.exit(f"{len(missing)} benchmarks are not files, e.g., {missing[0]}")
+    solver = args.solver.resolve()
+    if not (solver.is_file() and os.access(solver, os.X_OK)):
+        sys.exit(f"Not an executable file: {args.solver}")
+    results = []
+    with (open(args.output, "w", newline="") as output,
+          concurrent.futures.ProcessPoolExecutor(max_workers=args.jobs) as executor):
+        futures = [executor.submit(run_benchmark, solver, path, args.cpu_limit, args.memory_limit * 1024 * 1024)
+                   for path in benchmarks]
+        for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
+            result = future.result()
+            results.append(result)
+            print(f"[{done}/{len(benchmarks)}] {result['result']:<11} {result['cpu_time']:7.2f}s {result['benchmark']}",
+                  file=sys.stderr)
+        write_results(output, results)
+
+    counts = Counter(result["result"] for result in results)
+    print(f"{len(results)} benchmarks: " + ", ".join(f"{name} {counts[name]}" for name in RESULTS))
+    wrong = sorted(result["benchmark"] for result in results if result["result"] == "wrong")
+    for benchmark in wrong:
+        print(f"WRONG: {benchmark}")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
