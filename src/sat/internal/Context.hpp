@@ -11,9 +11,11 @@
 #include "Watchlists.hpp"
 
 #include <sat/Solver.hpp>
+#include <utils/Macros.hpp>
 
+#include <algorithm>
+#include <cstddef>
 #include <optional>
-#include <queue>
 
 namespace samet::sat::internal {
 
@@ -35,14 +37,17 @@ public:
     [[nodiscard]] Clause external_reason(Literal lit) const;
     [[nodiscard]] ExternalSolver::Statistics const & statistics() const { return stats; }
 private:
+    /// The literals at the end of the trail that have not been propagated yet
     class PropagationQueue {
     public:
-        [[nodiscard]] bool is_empty() const { return queue.empty(); }
-        Literal pop_front() { Literal const res = queue.front(); queue.pop(); return res; }
-        void push_back(Literal const lit) { queue.push(lit); }
-        void clear() { while (not queue.empty()) queue.pop(); }
+        explicit PropagationQueue(Trail const & trail) : trail(trail) {}
+        [[nodiscard]] bool is_empty() const { return next == trail.get_trail().size(); }
+        Literal pop_front() { VERIFY(next < trail.get_trail().size()); return trail.get_trail()[next++]; }
+        void clear() { next = trail.get_trail().size(); }
+        void on_backtrack() { next = std::min(next, trail.get_trail().size()); }
     private:
-        std::queue<Literal> queue;
+        Trail const & trail;
+        std::size_t next = 0; // Index of the next trail literal to propagate
     };
 
     std::optional<Conflict> propagate();
@@ -72,12 +77,12 @@ private:
 
     clauses::Database clause_database;
     clauses::Allocator clause_allocator;
-    PropagationQueue propagation_queue;
     Assignment assignment;
     Watchlists watchlists;
     implication_graph::Graph implication_graph;
     ConflictAnalysis conflict_analysis;
     Trail trail;
+    PropagationQueue propagation_queue;
     ExternalPropagatorProxy external_propagator_proxy;
     ExternalSolver::Statistics stats;
 };

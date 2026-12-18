@@ -17,7 +17,7 @@
 
 namespace samet::sat::internal {
 
-Context::Context() : conflict_analysis(*this), external_propagator_proxy(this) {}
+Context::Context() : conflict_analysis(*this), propagation_queue(trail), external_propagator_proxy(this) {}
 
 void Context::connect_external_propagator(ExternalPropagator * p) {
     external_propagator_proxy.set_external_propagator(p);
@@ -133,7 +133,6 @@ void Context::process_assigned_literal(Literal const lit, implication_graph::Rea
     assignment.set(lit);
     implication_graph.literal_assigned_event(lit, reason, trail.current_decision_level());
     trail.push(lit);
-    propagation_queue.push_back(lit);
 }
 
 Context::NextAction Context::check_external_info() {
@@ -285,6 +284,7 @@ void Context::backtrack(dec_lev_t const level) {
     trail.backtrack(level, [this](Literal const lit) {
         assignment.unset(lit);
     });
+    propagation_queue.on_backtrack();
     external_propagator_proxy.notify_backtrack(level);
     // TODO: We don't need to drop the information in implication graph!?
 }
