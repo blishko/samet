@@ -67,8 +67,7 @@ Result Context::check() {
             if (result.is_ok()) {
                 return Result::SAT;
             } else {
-                auto conflict_clause = result.get_conflict();
-                auto next_action = process_external_clause(Clause{std::move(conflict_clause)});
+                auto next_action = process_external_clause(Clause{std::move(result).get_conflict()});
                 if (next_action == NextAction::UNSAT) { return Result::UNSAT; }
                 VERIFY(next_action == NextAction::PROPAGATE);
                 res = Result::UNKNOWN; // continue with propagation in the next iteration

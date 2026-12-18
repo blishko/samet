@@ -37,9 +37,9 @@ public:
         struct Conflict{std::vector<Literal> clause;};
 
         [[nodiscard]] bool is_ok() const { return std::holds_alternative<OK>(result); }
-        [[nodiscard]] std::vector<Literal> const & get_conflict() {
+        [[nodiscard]] std::vector<Literal> get_conflict() && {
             assert(std::holds_alternative<Conflict>(result));
-            return std::get<Conflict>(result).clause;
+            return std::get<Conflict>(std::move(result)).clause;
         }
 
         static CheckModelResult make_ok() { CheckModelResult instance; instance.result = OK{}; return instance; }
