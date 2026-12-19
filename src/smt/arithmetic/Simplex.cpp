@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <concepts>
 #include <format>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <set>
@@ -83,6 +84,15 @@ struct SparsestRule {
     [[nodiscard]] std::size_t leaving_rank(Handle const h) const { return tableau.get_row_polynomial(h).size(); }
     [[nodiscard]] std::size_t entering_rank(Handle const h) const { return tableau.get_column(h).size(); }
 };
+
+/// Bland's rule: the smallest handles. It cannot cycle.
+struct BlandRule {
+    [[nodiscard]] Handle leaving_rank(Handle const h) const { return h; }
+    [[nodiscard]] Handle entering_rank(Handle const h) const { return h; }
+};
+
+/// Repeats in a repair after which Bland's rule takes over (the base limit in Yices and Z3)
+constexpr std::size_t bland_threshold = 1000;
 
 /// The candidate with the smallest rank, ties going to the smaller handle
 template<std::ranges::forward_range Candidates, typename Rank>
@@ -310,8 +320,9 @@ private:
     void mark_as_fixed(Handle var);
     void fix_value_using(Handle broken_var, Handle fixer);
     Result try_fix_broken_vars();
-    /// Pivots by the rule until no variable is broken or a row is in conflict
-    template<PivotingRule Rule> Result repair(Rule const & rule);
+    /// Pivots by the rule until no variable is broken or a row is in conflict. Returns nothing instead of making more
+    /// than max_repeats repeats: pivots whose leaving variable already left the basis in this repair.
+    template<PivotingRule Rule> std::optional<Result> repair(Rule const & rule, std::size_t max_repeats);
     void compute_conflict_from_row(Handle var);
     void pivot(Handle row, Handle col);
     void change_value_by(Handle var, Delta val);
@@ -337,6 +348,7 @@ private:
     Tableau tableau;
     Assignment assignment;
     BrokenVars broken_vars;
+    utils::GenerationSet left_basis{0}; // The variables that left the basis in the current repair
     std::optional<Conflict> maybeConflict;
     Statistics stats;
 };
@@ -346,6 +358,7 @@ Handle Simplex::Impl::declare_var() {
     bounds_tracking.notify_new_var();
     assignment.notify_new_var();
     auto const h = tableau.declare_var();
+    left_basis.ensure_domain_size(as_id(h) + 1);
     TRACE("simplex", std::format("Declaring handle {} for variable", h.id()));
     return h;
 }
@@ -354,6 +367,7 @@ Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
     bounds_tracking.notify_new_var();
     assignment.notify_new_var();
     auto const h = tableau.declare_polynomial(std::make_unique<Polynomial<Handle>>(std::move(poly)));
+    left_basis.ensure_domain_size(as_id(h) + 1);
     TRACE("simplex", std::format("Declaring handle {} for polynomial", h.id()));
     return h;
 }
@@ -476,16 +490,29 @@ Simplex::Result Simplex::Impl::check_satisfiability() {
 }
 
 Simplex::Result Simplex::Impl::try_fix_broken_vars() {
-    return repair(SparsestRule{tableau});
+    // The sparsest rule is usually faster, but it can cycle; Bland's rule cannot
+    if (auto const result = repair(SparsestRule{tableau}, bland_threshold)) { return *result; }
+    ++stats.bland_fallbacks;
+    auto const result = repair(BlandRule{}, std::numeric_limits<std::size_t>::max());
+    VERIFY(result.has_value());
+    return *result;
 }
 
-template<PivotingRule Rule> Simplex::Result Simplex::Impl::repair(Rule const & rule) {
+template<PivotingRule Rule>
+std::optional<Simplex::Result> Simplex::Impl::repair(Rule const & rule, std::size_t const max_repeats) {
+    left_basis.clear();
+    std::size_t repeats = 0;
     while (true) {
         auto const row_to_fix = pick(broken_vars, [&](Handle const h) { return rule.leaving_rank(h); });
         if (not row_to_fix) {
             return Result::SATISFIABLE;
         }
         assert(is_out_of_bounds(*row_to_fix));
+        if (not left_basis.contains(as_id(*row_to_fix))) {
+            left_basis.insert(as_id(*row_to_fix));
+        } else if (++repeats > max_repeats) {
+            return std::nullopt;
+        }
         bool const row_needs_lowering = is_over_upper_bound(*row_to_fix);
         auto const can_fix = [&](Polynomial<Handle>::Term const & term) {
             bool const col_needs_lowering = (row_needs_lowering == is_positive(term.coeff));

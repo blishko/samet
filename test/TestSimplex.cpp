@@ -2,6 +2,9 @@
 
 #include <smt/arithmetic/Simplex.hpp>
 
+#include <cstdint>
+#include <vector>
+
 using namespace samet;
 using namespace samet::smt::arithmetic;
 
@@ -132,4 +135,35 @@ TEST(SMT_Simplex_Regression_UpdateCheckPointValueOnActivatedQuasibasicHandle) {
     simplex.add_nonstrict_upper_bound(i, zero);
     res = simplex.check_satisfiability();
     ASSERT_EQ(res, Simplex::Result::UNSATISFIABLE);
+}
+
+TEST(SMT_Simplex_Regression_Cycling) {
+    // Unsatisfiable bounds on which the sparsest pivoting rule cycles, so Bland's rule must take over.
+    Simplex simplex;
+    auto const var = [&] { return simplex.declare_var(); };
+    auto const poly = [&](std::vector<Polynomial<Handle>::Term> terms) {
+        return simplex.declare_polynomial(Polynomial<Handle>{std::move(terms)});
+    };
+    auto const q = [](std::int64_t const num, std::int64_t const den = 1) { return Rational(num, den); };
+    auto const x0 = var();
+    auto const x1 = var();
+    auto const x2 = var();
+    auto const x3 = var();
+    auto const p0 = poly({{q(1), x0}, {q(-1), x1}, {q(-1), x3}});
+    auto const p1 = poly({{q(1), x0}, {q(1), x3}});
+    auto const x4 = var();
+    auto const p2 = poly({{q(1), x0}, {q(-1), x1}, {q(-3, 2), x3}, {q(1), x4}});
+    auto const p3 = poly({{q(-5, 4), x0}, {q(2), x1}, {q(2), x3}, {q(-1), x4}, {q(-1, 2), x2}});
+    auto const p4 = poly({{q(1), x0}, {q(-1, 2), x3}, {q(1), x4}, {q(-1), x2}});
+    simplex.add_nonstrict_lower_bound(x0, q(0));
+    simplex.add_nonstrict_lower_bound(x1, q(2));
+    simplex.add_nonstrict_upper_bound(x3, q(0));
+    simplex.add_nonstrict_lower_bound(p1, q(0));
+    simplex.add_nonstrict_lower_bound(x4, q(0));
+    simplex.add_nonstrict_upper_bound(p2, q(0));
+    simplex.add_nonstrict_lower_bound(p0, q(0));
+    simplex.add_nonstrict_upper_bound(x2, q(0));
+    simplex.add_nonstrict_upper_bound(p3, q(0));
+    simplex.add_nonstrict_lower_bound(p4, q(-1));
+    ASSERT_EQ(simplex.check_satisfiability(), Simplex::Result::UNSATISFIABLE);
 }
