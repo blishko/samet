@@ -10,10 +10,12 @@
 #include <utils/Tracing.hpp>
 
 #include <algorithm>
+#include <concepts>
 #include <format>
-#include <limits>
 #include <optional>
+#include <ranges>
 #include <set>
+#include <utility>
 #include <variant>
 
 namespace samet::smt::arithmetic {
@@ -66,6 +68,27 @@ bool in_conflict(Bound const & lower, Bound const & upper) {
     assert(upper.type == BoundType::UPPER);
     auto const cmp = (lower.value <=> upper.value);
     return cmp > 0 or (cmp == 0 and (lower.is_strict() or upper.is_strict()));
+}
+
+/// Ranks the candidates of a pivot; the Simplex picks the one with the smallest rank, ties going to the smaller handle
+template<typename Rule>
+concept PivotingRule = requires(Rule const & rule, Handle const h) {
+    { rule.leaving_rank(h) } -> std::totally_ordered; // h: a broken basic variable
+    { rule.entering_rank(h) } -> std::totally_ordered; // h: a nonbasic variable that can fix it
+};
+
+/// Prefers sparse rows and columns, which keeps pivots cheap; can cycle
+struct SparsestRule {
+    Tableau const & tableau;
+    [[nodiscard]] std::size_t leaving_rank(Handle const h) const { return tableau.get_row_polynomial(h).size(); }
+    [[nodiscard]] std::size_t entering_rank(Handle const h) const { return tableau.get_column(h).size(); }
+};
+
+/// The candidate with the smallest rank, ties going to the smaller handle
+template<std::ranges::forward_range Candidates, typename Rank>
+std::optional<Handle> pick(Candidates && candidates, Rank const & rank) {
+    auto const it = std::ranges::min_element(candidates, {}, [&](Handle const h) { return std::pair{rank(h), h}; });
+    return it == std::ranges::end(candidates) ? std::nullopt : std::optional<Handle>(*it);
 }
 
 struct OK {
@@ -287,6 +310,8 @@ private:
     void mark_as_fixed(Handle var);
     void fix_value_using(Handle broken_var, Handle fixer);
     Result try_fix_broken_vars();
+    /// Pivots by the rule until no variable is broken or a row is in conflict
+    template<PivotingRule Rule> Result repair(Rule const & rule);
     void compute_conflict_from_row(Handle var);
     void pivot(Handle row, Handle col);
     void change_value_by(Handle var, Delta val);
@@ -451,40 +476,25 @@ Simplex::Result Simplex::Impl::check_satisfiability() {
 }
 
 Simplex::Result Simplex::Impl::try_fix_broken_vars() {
-    auto pick_row_to_fix = [this]() -> std::optional<Handle> {
-        auto picked_size = std::numeric_limits<std::size_t>::max();
-        auto picked_it = broken_vars.end();
-        for (auto it = broken_vars.begin(); it != broken_vars.end(); ++it) { // Select the var with smallest row
-            auto const size = tableau.get_row_polynomial(*it).size();
-            if (size < picked_size) {
-                picked_size = size;
-                picked_it = it;
-            }
-        }
-        return picked_it == broken_vars.end() ? std::nullopt : std::optional<Handle>(*picked_it);
-    };
-    auto pick_col_to_fix = [this](Handle row_var) -> std::optional<Handle> {
-        bool const row_needs_lowering = is_over_upper_bound(row_var);
-        auto picked_col_size = std::numeric_limits<std::size_t>::max();
-        Handle const * picked_var = nullptr;
-        for (auto const & [coeff, col_var] : tableau.get_row_polynomial(row_var)) {
-            bool const coeff_positive = is_positive(coeff);
-            bool const col_needs_lowering = (row_needs_lowering == coeff_positive);
-            bool const is_eligible = (col_needs_lowering and has_space_towards_lower_bound(col_var)) or (not col_needs_lowering and has_space_towards_upper_bound(col_var));
-            if (is_eligible and tableau.get_column(col_var).size() < picked_col_size) {
-                picked_col_size = tableau.get_column(col_var).size();
-                picked_var = &col_var;
-            }
-        }
-        return picked_var == nullptr ? std::nullopt : std::optional<Handle>(*picked_var);
-    };
+    return repair(SparsestRule{tableau});
+}
+
+template<PivotingRule Rule> Simplex::Result Simplex::Impl::repair(Rule const & rule) {
     while (true) {
-        std::optional<Handle> row_to_fix = pick_row_to_fix();
+        auto const row_to_fix = pick(broken_vars, [&](Handle const h) { return rule.leaving_rank(h); });
         if (not row_to_fix) {
             return Result::SATISFIABLE;
         }
         assert(is_out_of_bounds(*row_to_fix));
-        std::optional<Handle> fixer = pick_col_to_fix(*row_to_fix);
+        bool const row_needs_lowering = is_over_upper_bound(*row_to_fix);
+        auto const can_fix = [&](Polynomial<Handle>::Term const & term) {
+            bool const col_needs_lowering = (row_needs_lowering == is_positive(term.coeff));
+            return col_needs_lowering ? has_space_towards_lower_bound(term.var)
+                                      : has_space_towards_upper_bound(term.var);
+        };
+        auto fixers = tableau.get_row_polynomial(*row_to_fix) | std::views::filter(can_fix)
+                    | std::views::transform(&Polynomial<Handle>::Term::var);
+        auto const fixer = pick(fixers, [&](Handle const h) { return rule.entering_rank(h); });
         if (not fixer) {
             compute_conflict_from_row(*row_to_fix);
             return Result::UNSATISFIABLE;
