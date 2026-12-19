@@ -12,6 +12,7 @@
 namespace samet::sat::internal {
 ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
     VERIFY(learnt_clause.empty() and current_level_count == 0);
+    analyzed.clear();
     assert(std::all_of(var_flags.begin(), var_flags.end(), [](auto flag) { return flag == Flag::NOT_SEEN; }));
     for (Literal literal : context.get_clause(conflict.conflict_clause)) {
         process_literal(literal);
@@ -69,6 +70,7 @@ void ConflictAnalysis::process_literal(Literal literal) {
             learnt_clause.push_back(literal);
         }
         var_flags[literal.var().index] = Flag::SEEN;
+        analyzed.push_back(literal.var());
     }
 }
 
