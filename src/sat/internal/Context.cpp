@@ -217,6 +217,14 @@ Context::NextAction Context::process_external_clause(ExternalClause clause) {
     }
     // The clause became unit or false at the level of its second literal, or at level 0 if it has only one literal
     dec_lev_t const level = second ? level_of(*second) : 0;
+    if (assignment.is_false(first) and level_of(first) > level) {
+        // A conflict that analysis would learn as this clause itself: bump the variables analysis would see
+        std::vector<Variable> involved;
+        for (Literal const lit : clause_allocator.get(ref)) {
+            if (level_of(lit) > 0) { involved.push_back(lit.var()); }
+        }
+        decision_heuristic.on_conflict(involved);
+    }
     if (level < current_decision_level()) { backtrack(level); }
     if (assignment.is_false(first)) {
         switch (process_conflict(Conflict{ref})) {
