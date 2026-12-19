@@ -3,7 +3,6 @@
 #include "ImplicationGraph.hpp"
 
 #include <utils/Macros.hpp>
-#include <utils/Todo.hpp>
 #include <utils/Tracing.hpp>
 
 #include <algorithm>
@@ -153,21 +152,24 @@ void Context::process_assigned_literal(Literal const lit, implication_graph::Rea
 
 Context::NextAction Context::check_external_info() {
     if (not external_propagator_proxy.has_propagator()) { return NextAction::DECIDE; }
-    if (check_external_propagate()) { return NextAction::PROPAGATE; }
+    if (auto const next_action = check_external_propagate(); next_action != NextAction::DECIDE) { return next_action; }
     return check_external_clauses();
 }
 
-bool Context::check_external_propagate() {
+Context::NextAction Context::check_external_propagate() {
     VERIFY(external_propagator_proxy.has_propagator());
     external_propagator_proxy.notify_assignments();
     while (auto const maybeLiteral = external_propagator_proxy.cb_external_propagate()) {
         Literal const lit = *maybeLiteral;
         if (assignment.is_true(lit)) { continue; } // skip, already known
-        if (assignment.is_false(lit)) { TODO; } // conflict
+        if (assignment.is_false(lit)) {
+            // The reason is false: a conflict, or a missed propagation at a lower level
+            return process_external_clause({.literals = external_reason(lit).as_vector_of_literals()});
+        }
         process_assigned_literal(lit, implication_graph::Reason::from_external_propagator());
-        return true;
+        return NextAction::PROPAGATE;
     }
-    return false;
+    return NextAction::DECIDE;
 }
 
 Context::NextAction Context::check_external_clauses() {

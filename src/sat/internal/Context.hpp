@@ -59,8 +59,8 @@ private:
     // when one of them assigns a literal, it returns right away, and check() propagates the literal.
     enum struct NextAction : char {PROPAGATE, DECIDE, UNSAT};
     NextAction check_external_info();
-    /// Assigns the first literal from the external propagator that is not known yet; returns whether it found one
-    bool check_external_propagate();
+    /// Assigns the first literal from the external propagator that is not true yet; if it is false, adds its reason
+    NextAction check_external_propagate();
     NextAction check_external_clauses();
     NextAction process_external_clause(ExternalClause);
 

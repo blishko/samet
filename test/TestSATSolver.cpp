@@ -332,6 +332,38 @@ TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation_Unsat) {
     ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {4, 5, 0}, {1, 6, 0}, {1, -6, 0}}), Result::UNSAT);
 }
 
+TEST(SAT_ExternalPropagator_PropagatesFalseLiteral) {
+    // The theory makes the solver decide -2, so the clause (1 or 2) forces 1, and the theory then propagates 2
+    // from 1 -> 2 while 2 is false: a conflict.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(-2)});
+    theory.propagates_false_conclusions = true;
+    ASSERT_EQ(solve_with_theory(theory, {{1, 2, 0}}), Result::SAT);
+}
+
+TEST(SAT_ExternalPropagator_PropagatesFalseLiteral_Unsat) {
+    // As above, but the clauses (-2 or 3) and (-2 or -3) force -2, so the problem is unsatisfiable,
+    // while the clauses alone are satisfiable.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(-2)});
+    theory.propagates_false_conclusions = true;
+    ASSERT_EQ(solve_with_theory(theory, {{1, 2, 0}, {-2, 3, 0}, {-2, -3, 0}}), Result::UNSAT);
+}
+
+TEST(SAT_ExternalPropagator_PropagatesLiteralFalseBeforePremise) {
+    // The theory makes the solver decide -2 and then 1, and propagates 2 from 1 -> 2 while 2 is false from the lower
+    // level. Its reason (-1 or 2) then forces -1 at that level, and the clause (1 or 2 or 3) forces 3.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, dimacs_literals({-2, 1}));
+    theory.propagates_false_conclusions = true;
+    ASSERT_EQ(solve_with_theory(theory, {{1, 2, 3, 0}}), Result::SAT);
+}
+
+TEST(SAT_ExternalPropagator_PropagatesLiteralFalseBeforePremise_Unsat) {
+    // As above, but the clauses force 1 and -2, so the problem is unsatisfiable,
+    // while the clauses alone are satisfiable.
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, dimacs_literals({-2, 1}));
+    theory.propagates_false_conclusions = true;
+    ASSERT_EQ(solve_with_theory(theory, {{1, 3, 0}, {1, -3, 0}, {-2, 4, 0}, {-2, -4, 0}}), Result::UNSAT);
+}
+
 TEST(SAT_ExternalPropagator_LemmaForcesLiteral) {
     // The clauses force -1, -2 and -3, so the lemma (1 or 2 or 3) makes the problem unsatisfiable.
     // The theory makes the solver decide -1 and -2, then sends the lemma once, which then forces 3.
