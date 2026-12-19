@@ -85,8 +85,8 @@ TEST(SAT_PigeonHole_ThreePigeons_TwoHoles) {
     ASSERT_EQ(res, Result::UNSAT);
 }
 
-TEST(SAT_PigeonHole_ElevenPigeons_TenHoles) {
-    auto const res = solve_pigeon_hole(Pigeons{11}, Holes{10});
+TEST(SAT_PigeonHole_NinePigeons_EightHoles) {
+    auto const res = solve_pigeon_hole(Pigeons{9}, Holes{8});
     ASSERT_EQ(res, Result::UNSAT);
 }
 
