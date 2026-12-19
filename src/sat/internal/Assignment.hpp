@@ -4,7 +4,6 @@
 #include <sat/Types.hpp>
 
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 namespace samet::sat::internal {
@@ -16,8 +15,6 @@ public:
 
     void set(Literal l);
     void unset(Literal l);
-
-    [[nodiscard]] std::optional<Variable> get_unassigned() const;
 
     [[nodiscard]] std::size_t var_count() const;
 

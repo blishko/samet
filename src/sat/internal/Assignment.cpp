@@ -1,7 +1,5 @@
 #include "Assignment.hpp"
 
-#include <algorithm>
-
 namespace samet::sat::internal {
 void Assignment::new_var() {
     this->assignment.push_back(Value::NONE);
@@ -37,16 +35,5 @@ void Assignment::unset(Literal l) {
     assert(l.var().index < var_count());
     assignment[l.var().index] = Value::NONE;
 }
-
-std::optional<Variable> Assignment::get_unassigned() const {
-    auto it = std::find(assignment.begin(), assignment.end(), Value::NONE);
-    return it == assignment.end() ? std::nullopt : std::optional(Variable{static_cast<index_t>(it - assignment.begin())});
-}
-
-
-
-
-
-
 
 }

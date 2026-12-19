@@ -5,6 +5,7 @@
 #include "ClauseAllocator.hpp"
 #include "ClauseDatabase.hpp"
 #include "ConflictAnalysis.hpp"
+#include "DecisionHeuristic.hpp"
 #include "ExternalPropagatorProxy.hpp"
 #include "ImplicationGraph.hpp"
 #include "Trail.hpp"
@@ -82,6 +83,7 @@ private:
     Watchlists watchlists;
     implication_graph::Graph implication_graph;
     ConflictAnalysis conflict_analysis;
+    DecisionHeuristic decision_heuristic;
     Trail trail;
     PropagationQueue propagation_queue;
     ExternalPropagatorProxy external_propagator_proxy;

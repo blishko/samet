@@ -2,6 +2,7 @@ add_executable(test_runner main.cpp
         TestArithmeticSolver.cpp
         TestCDCL.cpp
         TestCommandLine.cpp
+        TestDecisionHeuristic.cpp
         TestIntegers.cpp
         TestRationals.cpp
         TestSATSolver.cpp

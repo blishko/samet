@@ -244,11 +244,10 @@ std::optional<Literal> Context::decide() {
                 return maybeLit;
         }
     }
-    auto const maybeVar = assignment.get_unassigned();
-    if (not maybeVar)
-        return std::nullopt;
-    auto const var = *maybeVar;
+    if (current_trail().size() == assignment.var_count()) { return std::nullopt; }
+    auto const var = decision_heuristic.next_decision(assignment);
     auto const maybeLit = external_propagator_proxy.cb_decide_polarity(var);
+    VERIFY(not maybeLit or maybeLit->var() == var);
     // TODO: Improve
     return maybeLit.value_or(Literal(var, Sign::POSITIVE));
 }
@@ -256,6 +255,7 @@ std::optional<Literal> Context::decide() {
 Result Context::process_conflict(Conflict conflict) {
     ++stats.conflicts;
     auto [backtrack_level, learnt_clause] = conflict_analysis.analyze_conflict(conflict);
+    decision_heuristic.on_conflict(conflict_analysis.analyzed_variables());
 
     if (learnt_clause.is_empty()) {
         VERIFY(backtrack_level == 0);
@@ -284,6 +284,7 @@ void Context::backtrack(dec_lev_t const level) {
     }
     trail.backtrack(level, [this](Literal const lit) {
         assignment.unset(lit);
+        decision_heuristic.on_unassign(lit.var());
     });
     propagation_queue.on_backtrack();
     external_propagator_proxy.notify_backtrack(level);
@@ -342,6 +343,7 @@ void Context::new_var() {
     this->implication_graph.new_var();
     this->assignment.new_var();
     this->conflict_analysis.new_var();
+    this->decision_heuristic.new_var();
     this->watchlists.new_var();
 }
 
