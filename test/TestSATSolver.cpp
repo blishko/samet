@@ -172,7 +172,8 @@ namespace {
 /// A theory of implications between literals. It propagates the conclusion of each implication whose premise is true,
 /// explains the propagated literals, and rejects models that violate an implication.
 /// It can also make the solver decide the given literals first, and send each lemma once: when its trigger is true,
-/// or when a model violates it.
+/// or when a model violates it. It can propagate conclusions that are false, too, and then relies on propagation alone:
+/// it does not reject models that violate an implication.
 class ImplicationTheory : public ExternalPropagator {
 public:
     struct Implication {
@@ -187,6 +188,8 @@ public:
     explicit ImplicationTheory(std::vector<Implication> implications, std::vector<Literal> decisions = {},
                                std::vector<Lemma> lemmas = {})
         : implications(std::move(implications)), decisions(std::move(decisions)), lemmas(std::move(lemmas)) {}
+
+    bool propagates_false_conclusions = false;
 
     void notify_assignment(std::vector<Literal> const & lits) override {
         trail.insert(trail.end(), lits.begin(), lits.end());
@@ -204,7 +207,8 @@ public:
     }
     std::optional<Literal> cb_propagate() override {
         for (auto const [premise, conclusion] : implications) {
-            if (is_true(premise) and not is_assigned(conclusion)) { return conclusion; }
+            bool const skipped = propagates_false_conclusions ? is_true(conclusion) : is_assigned(conclusion);
+            if (is_true(premise) and not skipped) { return conclusion; }
         }
         return std::nullopt;
     }
@@ -221,7 +225,10 @@ public:
     }
     bool cb_check_found_model(std::vector<Literal> const & model) override {
         for (auto const [premise, conclusion] : implications) {
-            if (std::ranges::contains(model, premise) and std::ranges::contains(model, ~conclusion)) {
+            // Skipped when false conclusions are propagated, so that a solver that ignores a false propagated literal
+            // gives a wrong answer; the check would block the violating model later and hide the bug.
+            if (not propagates_false_conclusions and std::ranges::contains(model, premise)
+                and std::ranges::contains(model, ~conclusion)) {
                 // Forgettable: the theory rejects every model that violates the implication
                 violated.push_back({.literals = {~premise, conclusion}, .forgettable = true});
                 return false;
