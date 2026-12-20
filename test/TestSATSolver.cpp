@@ -132,6 +132,31 @@ struct DecisionCountingPropagator : public ExternalPropagator {
     EXPECT_TRUE(propagator.decisions_made > 0);
 }
 
+TEST(SAT_ExternalPropagator_DecisionsFollowSuggestedPolarity) {
+    // The propagator suggests the negative polarity for every variable. Propagations assign positive values too, and
+    // the solver backtracks often, but every decision must still be negative.
+    struct NegativePolarityPropagator : public ExternalPropagator {
+        std::optional<Literal> cb_decide_polarity(Variable const v) override { return Literal{v, Sign::NEGATIVE}; }
+        void notify_new_decision_level() override { decision_next = true; }
+        void notify_assignment(std::vector<Literal> const & lits) override {
+            if (decision_next) {
+                ++decisions;
+                all_decisions_negative = all_decisions_negative and lits.front().is_negated();
+                decision_next = false;
+            }
+        }
+        bool decision_next = false;
+        std::size_t decisions = 0;
+        bool all_decisions_negative = true;
+    };
+    NegativePolarityPropagator propagator;
+    ExternalSolver solver;
+    solver.connect_external_propagator(&propagator);
+    ASSERT_EQ(solver.check(PigeonHoleProblem{Pigeons{8}, Holes{7}}.generate()), Result::UNSAT);
+    EXPECT_TRUE(propagator.decisions > 0);
+    ASSERT_TRUE(propagator.all_decisions_negative);
+}
+
 TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
     struct ForbiddingPropagator : public ExternalPropagator {
         bool cb_check_found_model(const std::vector<Literal> & model) override {

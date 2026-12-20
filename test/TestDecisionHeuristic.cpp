@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <span>
 #include <vector>
@@ -21,17 +22,20 @@ struct Fixture {
             assignment.new_var();
             heuristic.new_var();
         }
+        last_values.resize(var_count);
     }
 
-    void assign(Variable const v) {
-        assignment.set(Literal{v});
-        trail.push_back(v);
+    void assign(Literal const lit) {
+        assignment.set(lit);
+        trail.push_back(lit);
     }
 
     void backtrack(std::size_t const trail_size) {
         while (trail.size() > trail_size) {
-            assignment.unset(Literal{trail.back()});
-            heuristic.on_unassign(trail.back());
+            Literal const lit = trail.back();
+            assignment.unset(lit);
+            heuristic.on_unassign(lit);
+            last_values[lit.var().index] = lit;
             trail.pop_back();
         }
     }
@@ -56,7 +60,9 @@ struct Fixture {
     std::vector<Variable> variables;
     Assignment assignment;
     DecisionHeuristic heuristic;
-    std::vector<Variable> trail;
+    std::vector<Literal> trail;
+    // The literal of each variable that was true when it was last unassigned
+    std::vector<std::optional<Literal>> last_values;
 };
 } // namespace
 
@@ -75,8 +81,8 @@ TEST(SAT_DecisionHeuristic_BumpedVariableFirst) {
     ASSERT_EQ(3u, f.heuristic.next_decision(f.assignment).index);
 }
 
-// Decisions, propagations, conflicts and backtracks at random. After the first conflicts only a few variables are
-// bumped, so the activities of the others underflow in rescaling.
+// Decisions, propagations, conflicts and backtracks at random, with random values. After the first conflicts only a few
+// variables are bumped, so the activities of the others underflow in rescaling.
 TEST(SAT_DecisionHeuristic_RandomSearch) {
     index_t const var_count = 50;
     Fixture f{var_count};
@@ -84,15 +90,17 @@ TEST(SAT_DecisionHeuristic_RandomSearch) {
     auto const random_below = [&](std::size_t const n) {
         return std::uniform_int_distribution<std::size_t>{0, n - 1}(rng);
     };
+    auto const random_sign = [&] { return random_below(2) == 0 ? Sign::POSITIVE : Sign::NEGATIVE; };
     for (int conflict = 0; conflict < 30'000; ++conflict) {
         for (auto steps = 1 + random_below(8); steps > 0 and f.trail.size() < var_count; --steps) {
             if (random_below(2) == 0) {
                 Variable const v = f.heuristic.next_decision(f.assignment);
                 ASSERT_TRUE(f.ranks_first(v));
-                f.assign(v);
+                if (f.last_values[v.index]) { ASSERT_EQ(*f.last_values[v.index], f.heuristic.saved_literal(v)); }
+                f.assign(Literal{v, random_sign()});
             } else {
                 auto const candidates = f.unassigned();
-                f.assign(candidates[random_below(candidates.size())]);
+                f.assign(Literal{candidates[random_below(candidates.size())], random_sign()});
             }
         }
         std::size_t const bumpable = conflict < 200 ? var_count : 5;

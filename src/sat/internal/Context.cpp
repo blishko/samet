@@ -256,8 +256,7 @@ std::optional<Literal> Context::decide() {
     auto const var = decision_heuristic.next_decision(assignment);
     auto const maybeLit = external_propagator_proxy.cb_decide_polarity(var);
     VERIFY(not maybeLit or maybeLit->var() == var);
-    // TODO: Improve
-    return maybeLit.value_or(Literal(var, Sign::POSITIVE));
+    return maybeLit.value_or(decision_heuristic.saved_literal(var));
 }
 
 Result Context::process_conflict(Conflict conflict) {
@@ -292,7 +291,7 @@ void Context::backtrack(dec_lev_t const level) {
     }
     trail.backtrack(level, [this](Literal const lit) {
         assignment.unset(lit);
-        decision_heuristic.on_unassign(lit.var());
+        decision_heuristic.on_unassign(lit);
     });
     propagation_queue.on_backtrack();
     external_propagator_proxy.notify_backtrack(level);

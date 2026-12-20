@@ -13,17 +13,23 @@
 
 namespace samet::sat::internal {
 
-/// Picks the unassigned variable with the highest conflict activity (EVSIDS), ties broken by the smallest index
+/// Picks the unassigned variable with the highest conflict activity (EVSIDS), ties broken by the smallest index,
+/// and remembers the value each variable had when it was last unassigned
 class DecisionHeuristic {
 public:
     void new_var() {
+        auto const v = static_cast<index_t>(activities.size());
         activities.push_back(0.0);
         positions.push_back(NOT_IN_HEAP);
-        insert(static_cast<index_t>(activities.size() - 1));
+        saved_literals.push_back(Literal{Variable{v}});
+        insert(v);
     }
 
-    /// Called for each variable that becomes unassigned
-    void on_unassign(Variable const v) { insert(v.index); }
+    /// Called with each true literal when it becomes unassigned
+    void on_unassign(Literal const lit) {
+        saved_literals[lit.var().index] = lit;
+        insert(lit.var().index);
+    }
 
     /// Bumps the activity of the variables involved in a conflict
     void on_conflict(std::span<Variable const> const involved) {
@@ -44,6 +50,9 @@ public:
             pop();
         }
     }
+
+    /// The literal of v that was true when v was last unassigned; the positive one if v was never unassigned
+    [[nodiscard]] Literal saved_literal(Variable const v) const { return saved_literals[v.index]; }
 
     [[nodiscard]] double activity(Variable const v) const { return activities[v.index]; }
 
@@ -113,6 +122,7 @@ private:
     double increment = 1.0;
     std::vector<index_t> heap; // Every unassigned variable, and assigned ones until they reach the top
     std::vector<index_t> positions; // Position of each variable in the heap, or NOT_IN_HEAP
+    std::vector<Literal> saved_literals;
 };
 
 } // namespace samet::sat::internal
