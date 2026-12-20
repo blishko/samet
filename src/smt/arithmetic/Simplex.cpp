@@ -33,21 +33,6 @@ std::strong_ordering compare(Delta const & d, Rational const & r) {
     return std::strong_ordering::equal;
 }
 
-  [[nodiscard]] bool is_stronger_than(Bound const & lhs, Bound const & rhs) {
-      VERIFY(lhs.type == rhs.type);
-      if (lhs.type == BoundType::LOWER) {
-          if (lhs.is_strict() and not rhs.is_strict()) {
-              return lhs.value >= rhs.value;
-          }
-          return lhs.value > rhs.value;
-      }
-      assert(lhs.type == BoundType::UPPER);
-      if (lhs.is_strict() and not rhs.is_strict()) {
-          return lhs.value <= rhs.value;
-      }
-      return lhs.value < rhs.value;
-  }
-
 inline auto as_id(Handle const h) { return h.id(); }
 
 Delta as_delta(Bound const & bound) {

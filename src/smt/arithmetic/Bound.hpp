@@ -5,7 +5,10 @@
 #include <smt/arithmetic/Handle.hpp>
 
 #include <numbers/Rationals.hpp>
+#include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
+
+#include <cassert>
 
 #include <format>
 
@@ -24,6 +27,22 @@ struct Bound {
 
 inline bool operator==(Bound const & b1, Bound const & b2) {
     return b1.type == b2.type and b1.strictness == b2.strictness and b1.value == b2.value;
+}
+
+/// Whether lhs implies rhs but not the other way round; the bounds must be of the same type
+[[nodiscard]] inline bool is_stronger_than(Bound const & lhs, Bound const & rhs) {
+    VERIFY(lhs.type == rhs.type);
+    if (lhs.type == BoundType::LOWER) {
+        if (lhs.is_strict() and not rhs.is_strict()) {
+            return lhs.value >= rhs.value;
+        }
+        return lhs.value > rhs.value;
+    }
+    assert(lhs.type == BoundType::UPPER);
+    if (lhs.is_strict() and not rhs.is_strict()) {
+        return lhs.value <= rhs.value;
+    }
+    return lhs.value < rhs.value;
 }
 
 struct OwnedBound {
