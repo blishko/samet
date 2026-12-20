@@ -419,6 +419,15 @@ TEST(SAT_ExternalPropagator_FalseLemmaIsKept) {
               Result::UNSAT);
 }
 
+TEST(SAT_Statistics_ExternalPropagations) {
+    // The theory makes the solver decide 1, and only the theory's implication 1 -> 2 can assign 2
+    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ExternalSolver solver;
+    solver.connect_external_propagator(&theory);
+    ASSERT_EQ(solver.check(from_dimacs({{1, 3, 0}})), Result::SAT);
+    EXPECT_TRUE(solver.statistics().external_propagations > 0);
+}
+
 TEST(SAT_Statistics_PigeonHole) {
     // Unit propagation alone cannot refute the pigeonhole problem, so the solver must search
     ExternalSolver solver;

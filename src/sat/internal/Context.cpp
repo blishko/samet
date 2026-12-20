@@ -166,6 +166,7 @@ Context::NextAction Context::check_external_propagate() {
             // The reason is false: a conflict, or a missed propagation at a lower level
             return process_external_clause({.literals = external_reason(lit).as_vector_of_literals()});
         }
+        ++stats.external_propagations;
         process_assigned_literal(lit, implication_graph::Reason::from_external_propagator());
         return NextAction::PROPAGATE;
     }

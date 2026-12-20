@@ -17,6 +17,7 @@ public:
         std::uint64_t propagations = 0; // Literals processed by unit propagation
         std::uint64_t conflicts = 0;
         std::uint64_t external_clauses = 0; // Clauses received from the external propagator
+        std::uint64_t external_propagations = 0; // Literals assigned as propagated by the external propagator
 
         /// Calls f(name, value) for each counter
         template<typename F> void for_each(F && f) const {
@@ -24,6 +25,7 @@ public:
             f("propagations", propagations);
             f("conflicts", conflicts);
             f("external-clauses", external_clauses);
+            f("external-propagations", external_propagations);
         }
     };
 
