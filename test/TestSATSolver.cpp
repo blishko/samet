@@ -7,9 +7,12 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdlib>
 #include <deque>
 #include <iterator>
 #include <optional>
+#include <random>
+#include <ranges>
 #include <span>
 #include <vector>
 
@@ -426,6 +429,47 @@ TEST(SAT_LearntClause_KeepsNeededLiterals) {
     ASSERT_EQ(solve_with_theory(theory, {{-1, -2, 3, 0}, {-2, -3, -4, 5, 0}, {-2, -3, -4, -5, 0}, {2, 6, 0}, {2, -6, 0},
                                          {4, 7, 0}, {4, -7, 0}}),
               Result::SAT);
+}
+
+TEST(SAT_LearntClause_LongImplicationChain) {
+    // The solver decides 1, which forces 2, 3, ..., n, and then y, which leads to a conflict that depends on n and y.
+    // The clause learnt from it needs both: every model has y, and so not n.
+    int const n = 100'000;
+    int const y = n + 1;
+    std::vector<std::vector<int>> clauses{{-n, -y, n + 2, 0}, {-n, -y, -(n + 2), 0}, {y, n + 3, 0}, {y, -(n + 3), 0}};
+    for (int i = 1; i < n; ++i) { clauses.push_back({-i, i + 1, 0}); }
+    ImplicationTheory theory({}, dimacs_literals({1, y}));
+    ASSERT_EQ(solve_with_theory(theory, clauses), Result::SAT);
+}
+
+TEST(SAT_RandomFormulas) {
+    // Random clauses, and random implications that only the theory knows, compared with brute force
+    int const var_count = 10;
+    std::mt19937 rng{1};
+    auto const random_below = [&](int const n) { return std::uniform_int_distribution{0, n - 1}(rng); };
+    auto const random_literal = [&] { return (1 + random_below(var_count)) * (random_below(2) == 0 ? 1 : -1); };
+    for (int formula = 0; formula < 3000; ++formula) {
+        std::vector<std::vector<int>> clauses(30 + random_below(20));
+        for (auto & clause : clauses) { clause = {random_literal(), random_literal(), random_literal(), 0}; }
+        std::vector<std::vector<int>> all_clauses = clauses;
+        std::vector<ImplicationTheory::Implication> implications;
+        for (int i = random_below(8); i > 0; --i) {
+            int const premise = random_literal();
+            int const conclusion = random_literal();
+            implications.push_back({dimacs_literal(premise), dimacs_literal(conclusion)});
+            all_clauses.push_back({-premise, conclusion, 0});
+        }
+        auto const is_model = [&](int const values) { // Bit i is the value of variable i + 1
+            return std::ranges::all_of(all_clauses, [&](auto const & clause) {
+                return std::ranges::any_of(clause, [&](int const lit) {
+                    return lit != 0 and ((values >> (std::abs(lit) - 1)) & 1) == (lit > 0 ? 1 : 0);
+                });
+            });
+        };
+        bool const satisfiable = std::ranges::any_of(std::views::iota(0, 1 << var_count), is_model);
+        ImplicationTheory theory(implications);
+        ASSERT_EQ(solve_with_theory(theory, clauses), satisfiable ? Result::SAT : Result::UNSAT);
+    }
 }
 
 TEST(SAT_Statistics_ExternalPropagations) {
