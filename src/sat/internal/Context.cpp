@@ -264,6 +264,7 @@ Result Context::process_conflict(Conflict conflict) {
     ++stats.conflicts;
     auto [backtrack_level, learnt_clause] = conflict_analysis.analyze_conflict(conflict);
     decision_heuristic.on_conflict(conflict_analysis.analyzed_variables());
+    stats.learnt_literals += learnt_clause.size();
 
     if (learnt_clause.is_empty()) {
         VERIFY(backtrack_level == 0);

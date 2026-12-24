@@ -437,5 +437,6 @@ TEST(SAT_Statistics_PigeonHole) {
     EXPECT_TRUE(stats.decisions > 0);
     EXPECT_TRUE(stats.propagations > 0);
     EXPECT_TRUE(stats.conflicts > 0);
+    EXPECT_TRUE(stats.learnt_literals > 0);
 }
 

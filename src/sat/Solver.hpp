@@ -16,6 +16,7 @@ public:
         std::uint64_t decisions = 0;
         std::uint64_t propagations = 0; // Literals processed by unit propagation
         std::uint64_t conflicts = 0;
+        std::uint64_t learnt_literals = 0; // Literals in the clauses learnt from conflicts
         std::uint64_t external_clauses = 0; // Clauses received from the external propagator
         std::uint64_t external_propagations = 0; // Literals assigned as propagated by the external propagator
 
@@ -24,6 +25,7 @@ public:
             f("decisions", decisions);
             f("propagations", propagations);
             f("conflicts", conflicts);
+            f("learnt-literals", learnt_literals);
             f("external-clauses", external_clauses);
             f("external-propagations", external_propagations);
         }
