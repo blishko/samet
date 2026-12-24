@@ -315,20 +315,9 @@ void Facade::Impl::activate_literal(sat::Literal const l) {
     }
     VERIFY(kind == Kind::ARITH_GE_ATOM);
     auto const & [handle, bound] = bounds_mapper.get_bound_for(l);
-    Simplex::NewBoundResult res;
-    if (bound.is_lower()) {
-        if (bound.is_strict()) { res = simplex.add_strict_lower_bound(handle, bound.value); }
-        else { res = simplex.add_nonstrict_lower_bound(handle, bound.value); }
-    } else {
-        if (bound.is_strict()) { res = simplex.add_strict_upper_bound(handle, bound.value); }
-        else { res = simplex.add_nonstrict_upper_bound(handle, bound.value); }
-    }
-    if (res.maybeConflict) {
-        // TODO: Should we propagate somehow information about a conflict?
-    }
-    if (res.maybeBid) {
-        auto const bid = res.maybeBid.value();
-        VERIFY(trace.size() == bid);
+    auto const bid = simplex.add_bound(handle, bound);
+    if (bid) {
+        VERIFY(trace.size() == *bid);
         trace.add(l);
     }
     bound_propagator.activate(l);

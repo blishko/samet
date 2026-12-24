@@ -93,8 +93,11 @@ struct OK {
 class BoundsTracking {
 public:
     using Conflict = Simplex::Conflict;
-    using NewBoundResult = Simplex::NewBoundResult;
     using BoundId = Simplex::BoundId;
+    struct NewBoundResult {
+        std::optional<BoundId> maybeBid; // Nothing if a stronger bound exists and the new one is ignored
+        std::optional<Conflict> maybeConflict; // The existing bound that the new one contradicts
+    };
     void notify_new_var();
     NewBoundResult try_add_bound(Handle h, Bound b);
     template<typename TFun> void for_each_unprocessed_bound(TFun && fun) const;
@@ -274,11 +277,10 @@ void Assignment::restore_checkpoint() {
 }
 
 struct Simplex::Impl {
-    using NewBoundResult = Simplex::NewBoundResult;
     Handle declare_var();
     Handle declare_polynomial(Polynomial<Handle>);
 
-    NewBoundResult add_bound(Handle, Bound);
+    std::optional<BoundId> add_bound(Handle, Bound);
 
     void make_checkpoint();
 
@@ -357,7 +359,7 @@ Handle Simplex::Impl::declare_polynomial(Polynomial<Handle> poly) {
     return h;
 }
 
-Simplex::NewBoundResult Simplex::Impl::add_bound(Handle const h, Bound b) {
+std::optional<Simplex::BoundId> Simplex::Impl::add_bound(Handle const h, Bound b) {
     TRACE("simplex", std::format("Adding bound h{} {}", h.id(), b));
     ensure_not_quasi(h);
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
@@ -367,7 +369,7 @@ Simplex::NewBoundResult Simplex::Impl::add_bound(Handle const h, Bound b) {
         maybeConflict = res.maybeConflict;
         maybeConflict->participants.push_back(*res.maybeBid);
     }
-    return res;
+    return res.maybeBid;
 }
 
 Delta const & Simplex::Impl::get_value(Handle const var) const {
@@ -598,19 +600,23 @@ Handle Simplex::declare_var() { return impl->declare_var(); }
 
 Handle Simplex::declare_polynomial(Polynomial<Handle> poly) { return impl->declare_polynomial(std::move(poly)); }
 
-Simplex::NewBoundResult Simplex::add_nonstrict_lower_bound(Handle h, Rational v) {
+std::optional<Simplex::BoundId> Simplex::add_bound(Handle const h, Bound b) {
+    return impl->add_bound(h, std::move(b));
+}
+
+std::optional<Simplex::BoundId> Simplex::add_nonstrict_lower_bound(Handle h, Rational v) {
     return impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::NONSTRICT, std::move(v)});
 }
 
-Simplex::NewBoundResult Simplex::add_nonstrict_upper_bound(Handle h, Rational v) {
+std::optional<Simplex::BoundId> Simplex::add_nonstrict_upper_bound(Handle h, Rational v) {
     return impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::NONSTRICT, std::move(v)});
 }
 
-Simplex::NewBoundResult Simplex::add_strict_lower_bound(Handle h, Rational v) {
+std::optional<Simplex::BoundId> Simplex::add_strict_lower_bound(Handle h, Rational v) {
     return impl->add_bound(h, Bound{BoundType::LOWER, BoundStrictness::STRICT, std::move(v)});
 }
 
-Simplex::NewBoundResult Simplex::add_strict_upper_bound(Handle h, Rational v) {
+std::optional<Simplex::BoundId> Simplex::add_strict_upper_bound(Handle h, Rational v) {
     return impl->add_bound(h, Bound{BoundType::UPPER, BoundStrictness::STRICT, std::move(v)});
 }
 
