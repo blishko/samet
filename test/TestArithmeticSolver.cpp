@@ -127,6 +127,13 @@ TEST(SMT_Arithmetic_PropagatesToAnAtomDeclaredLater) {
     expect_propagation(atoms, atoms.x_geq_5, {x_geq_4, ~atoms.x_leq_4, ~atoms.x_leq_3}, active);
 }
 
+TEST(SMT_Arithmetic_PropagatesToTheWeakestBoundDeclaredLast) {
+    BoundsOnOneVariable atoms;
+    sat::Literal const x_geq_0{sat::Variable{7}};
+    atoms.solver.declare_atom(atoms.tm.mk_arithmetic_geq(atoms.x, atoms.tm.mk_rational_constant(0)), x_geq_0.var());
+    expect_propagation(atoms, atoms.x_geq_1, {x_geq_0});
+}
+
 TEST(SMT_Arithmetic_PropagatesNothingFromAnUndoneBound) {
     BoundsOnOneVariable atoms;
     atoms.solver.make_checkpoint();
