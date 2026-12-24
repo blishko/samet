@@ -119,6 +119,17 @@ TEST(SMT_CDCL_LA_ITE_SatForFalseBranch) {
     EXPECT_EQ(samet::smt::Result::SAT, res);
 }
 
+namespace {
+std::optional<std::uint64_t> statistic(CDCL const & cdcl, std::string_view const component,
+                                       std::string_view const name) {
+    auto const statistics = cdcl.statistics();
+    auto const it = std::ranges::find_if(statistics, [&](auto const & statistic) {
+        return statistic.component == component and statistic.name == name;
+    });
+    return it == statistics.end() ? std::nullopt : std::optional(it->value);
+}
+} // namespace
+
 TEST(SMT_CDCL_Statistics) {
     // Checks that statistics of both the SAT solver and the arithmetic solver are collected
     TermManager manager;
@@ -132,15 +143,8 @@ TEST(SMT_CDCL_Statistics) {
     CDCL cdcl(manager);
     auto const res = cdcl.check_sat({x_positive, y_positive, sum_not_positive});
     ASSERT_EQ(samet::smt::Result::UNSAT, res);
-    auto const statistics = cdcl.statistics();
-    auto value_of = [&](std::string_view const component, std::string_view const name) -> std::optional<std::uint64_t> {
-        auto const it = std::ranges::find_if(statistics, [&](auto const & statistic) {
-            return statistic.component == component and statistic.name == name;
-        });
-        return it == statistics.end() ? std::nullopt : std::optional(it->value);
-    };
-    EXPECT_TRUE(value_of("sat", "propagations").value_or(0) > 0);
-    EXPECT_TRUE(value_of("simplex", "checks").value_or(0) > 0);
+    EXPECT_TRUE(statistic(cdcl, "sat", "propagations").value_or(0) > 0);
+    EXPECT_TRUE(statistic(cdcl, "simplex", "checks").value_or(0) > 0);
 }
 
 namespace {
@@ -162,12 +166,7 @@ TEST(SMT_CDCL_LA_PropagatesImpliedBound) {
     BoundsAndBooleans f;
     CDCL cdcl(f.tm);
     ASSERT_EQ(samet::smt::Result::SAT, cdcl.check_sat({f.x_geq_5, f.tm.mk_implies(f.x_geq_3, f.r)}));
-    auto const statistics = cdcl.statistics();
-    auto const it = std::ranges::find_if(statistics, [](auto const & statistic) {
-        return statistic.component == "sat" and statistic.name == "external-propagations";
-    });
-    ASSERT_TRUE(it != statistics.end());
-    EXPECT_TRUE(it->value > 0);
+    EXPECT_TRUE(statistic(cdcl, "sat", "external-propagations").value_or(0) > 0);
 }
 
 TEST(SMT_CDCL_LA_ContradictoryBounds) {
