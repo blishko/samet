@@ -7,9 +7,14 @@
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <algorithm>
+#include <deque>
+#include <iterator>
+#include <optional>
 #include <print>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace samet::smt::arithmetic {
 
@@ -122,6 +127,62 @@ OwnedBound const * BoundsMapper::try_get_bound_for(sat::Literal const l) const {
     return it == bounds.end() ? nullptr : &it->second;
 }
 
+/// Propagates from each activated literal the one with the next weaker bound of the same type on the same variable
+class BoundPropagator {
+public:
+    explicit BoundPropagator(BoundsMapper const & bounds) : bounds(bounds) {}
+    /// Adds an atom whose bounds are in the mapper
+    void add_atom(sat::Variable);
+    void activate(sat::Literal);
+    std::optional<sat::Literal> propagate();
+    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal) const;
+    void make_checkpoint() const { VERIFY(pending.empty()); } // The SAT solver takes all propagations before it decides
+    void backtrack_to_last_checkpoint() { pending.clear(); }
+private:
+    void link(sat::Literal stronger, sat::Literal weaker);
+    BoundsMapper const & bounds;
+    std::unordered_map<Handle, std::vector<sat::Literal>> lower_bounds; // From the strongest; only used to link new atoms
+    std::unordered_map<sat::Literal, sat::Literal> next_weaker;
+    std::deque<sat::Literal> pending; // Implied literals that propagate has not returned yet
+};
+
+void BoundPropagator::add_atom(sat::Variable const v) {
+    auto const bound_of = [this](sat::Literal const l) -> Bound const & { return bounds.get_bound_for(l).b; };
+    // The lower bounds are enough: the upper bounds are their negations
+    sat::Literal const positive{v};
+    sat::Literal const l = bound_of(positive).is_lower() ? positive : ~positive;
+    auto & chain = lower_bounds[bounds.get_bound_for(l).handle];
+    auto const next = std::ranges::lower_bound(chain, bound_of(l), is_stronger_than, bound_of);
+    VERIFY(next == chain.end() or is_stronger_than(bound_of(l), bound_of(*next))); // The bounds are distinct
+    if (next != chain.begin()) { link(*std::prev(next), l); }
+    if (next != chain.end()) { link(l, *next); }
+    chain.insert(next, l);
+}
+
+void BoundPropagator::link(sat::Literal const stronger, sat::Literal const weaker) {
+    next_weaker.insert_or_assign(stronger, weaker);
+    next_weaker.insert_or_assign(~weaker, ~stronger); // Negation reverses the order
+}
+
+void BoundPropagator::activate(sat::Literal const l) {
+    // The bounds weaker than the next one follow when that one is activated
+    if (auto const it = next_weaker.find(l); it != next_weaker.end()) { pending.push_back(it->second); }
+}
+
+std::optional<sat::Literal> BoundPropagator::propagate() {
+    if (pending.empty()) { return std::nullopt; }
+    auto const literal = pending.front();
+    pending.pop_front();
+    return literal;
+}
+
+std::vector<sat::Literal> BoundPropagator::explain(sat::Literal const l) const {
+    // The next stronger literal implied l; its negation is the next weaker one after ~l
+    auto const it = next_weaker.find(~l);
+    VERIFY(it != next_weaker.end());
+    return {l, it->second};
+}
+
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
     auto const kind = tm.get_kind(t);
     if (kind == Kind::UNINTERPRETED_TERM or kind == Kind::ITE_TERM) {
@@ -216,6 +277,8 @@ public:
     PartialConflictCheckResult partial_satisfiability_check();
     std::vector<sat::Literal> get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    std::optional<sat::Literal> propagate() { return bound_propagator.propagate(); }
+    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal const l) const { return bound_propagator.explain(l); }
     void collect_statistics(std::vector<Statistic> & out) const { collect(out, "simplex", simplex.statistics()); }
 private:
     void internalize_inequality(term_t t, sat::Variable v);
@@ -224,6 +287,7 @@ private:
     TermMapper term_mapper;
     HandleMapper handle_mapper;
     BoundsMapper bounds_mapper;
+    BoundPropagator bound_propagator{bounds_mapper};
     Trace trace;
     Simplex simplex;
 };
@@ -267,16 +331,19 @@ void Facade::Impl::activate_literal(sat::Literal const l) {
         VERIFY(trace.size() == bid);
         trace.add(l);
     }
+    bound_propagator.activate(l);
 }
 
 void Facade::Impl::make_checkpoint() {
     simplex.make_checkpoint();
     trace.make_checkpoint();
+    bound_propagator.make_checkpoint();
 }
 
 void Facade::Impl::backtrack_to_last_checkpoint() {
     simplex.back_track_to_last_checkpoint();
     trace.backtrack_to_last_checkpoint();
+    bound_propagator.backtrack_to_last_checkpoint();
 }
 
 namespace {
@@ -330,6 +397,7 @@ void Facade::Impl::internalize_inequality(term_t const t, sat::Variable const v)
     sat::Literal const l = sat::Literal{v, sat::Sign::POSITIVE};
     bounds_mapper.add_bound_for(l, OwnedBound{.handle = h, .b = Bound{.type = boundType, .strictness = BoundStrictness::NONSTRICT, .value = rhs}});
     bounds_mapper.add_bound_for(~l, OwnedBound{.handle = h, .b = Bound{.type = other_for(boundType), .strictness = BoundStrictness::STRICT, .value = std::move(rhs)}});
+    bound_propagator.add_atom(v);
 }
 
 void Facade::Impl::internalize_polynomial(term_t const t) {
@@ -443,6 +511,14 @@ std::vector<sat::Literal> Facade::get_conflict() {
 
 std::optional<sat::Literal> Facade::decide_polarity(sat::Variable const v) {
     return pimpl->decide_polarity(v);
+}
+
+std::optional<sat::Literal> Facade::propagate() {
+    return pimpl->propagate();
+}
+
+std::vector<sat::Literal> Facade::explain(sat::Literal const l) const {
+    return pimpl->explain(l);
 }
 
 void Facade::collect_statistics(std::vector<Statistic> & out) const {

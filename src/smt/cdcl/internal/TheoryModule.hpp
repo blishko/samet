@@ -8,6 +8,7 @@
 #include <terms/TermTypes.hpp>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace samet::smt::cdcl::internal {
@@ -28,6 +29,10 @@ public:
     using Conflict = std::vector<sat::Literal>;
     Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    /// Returns the next literal implied by the asserted literals, if one is left
+    std::optional<sat::Literal> propagate();
+    /// Returns the reason for a literal that propagate returned: a clause whose other literals were false then
+    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal) const;
     void collect_statistics(std::vector<Statistic> &) const;
 
 

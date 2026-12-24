@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 using namespace samet::smt::cdcl;
 
@@ -140,4 +141,80 @@ TEST(SMT_CDCL_Statistics) {
     };
     EXPECT_TRUE(value_of("sat", "propagations").value_or(0) > 0);
     EXPECT_TRUE(value_of("simplex", "checks").value_or(0) > 0);
+}
+
+namespace {
+struct BoundsAndBooleans {
+    TermManager tm;
+    term_t const x = tm.mk_uninterpreted_constant(type_t::real_type());
+    term_t const x_geq_3 = tm.mk_arithmetic_geq(x, tm.mk_rational_constant(3));
+    term_t const x_geq_5 = tm.mk_arithmetic_geq(x, tm.mk_rational_constant(5));
+    term_t const x_leq_4 = tm.mk_arithmetic_leq(x, tm.mk_rational_constant(4));
+    term_t const p = tm.mk_boolean_uninterpreted_constant();
+    term_t const q = tm.mk_boolean_uninterpreted_constant();
+    term_t const r = tm.mk_boolean_uninterpreted_constant();
+    term_t const s = tm.mk_boolean_uninterpreted_constant();
+};
+} // namespace
+
+TEST(SMT_CDCL_LA_PropagatesImpliedBound) {
+    // Before any decision, x >= 5 implies x >= 3, which no clause can assign yet, so the theory propagates it
+    BoundsAndBooleans f;
+    CDCL cdcl(f.tm);
+    ASSERT_EQ(samet::smt::Result::SAT, cdcl.check_sat({f.x_geq_5, f.tm.mk_implies(f.x_geq_3, f.r)}));
+    auto const statistics = cdcl.statistics();
+    auto const it = std::ranges::find_if(statistics, [](auto const & statistic) {
+        return statistic.component == "sat" and statistic.name == "external-propagations";
+    });
+    ASSERT_TRUE(it != statistics.end());
+    EXPECT_TRUE(it->value > 0);
+}
+
+TEST(SMT_CDCL_LA_ContradictoryBounds) {
+    BoundsAndBooleans f;
+    CDCL cdcl(f.tm);
+    EXPECT_EQ(samet::smt::Result::UNSAT, cdcl.check_sat({f.x_geq_5, f.x_leq_4}));
+}
+
+TEST(SMT_CDCL_LA_ContradictoryBoundsUnderAssumption) {
+    // p forces contradictory bounds, so q must hold
+    BoundsAndBooleans f;
+    std::vector<term_t> formulas = {f.tm.mk_binary_or(f.p, f.q), f.tm.mk_implies(f.p, f.x_geq_5),
+                                    f.tm.mk_implies(f.p, f.x_leq_4)};
+    EXPECT_EQ(samet::smt::Result::SAT, CDCL(f.tm).check_sat(formulas));
+    // As above, but q forces them too
+    formulas.push_back(f.tm.mk_implies(f.q, f.x_geq_5));
+    formulas.push_back(f.tm.mk_implies(f.q, f.x_leq_4));
+    EXPECT_EQ(samet::smt::Result::UNSAT, CDCL(f.tm).check_sat(formulas));
+}
+
+TEST(SMT_CDCL_LA_ConflictDependsOnImpliedBound) {
+    // p forces x >= 5, which implies x >= 3, which forces r and then both s and not s, so p must not hold
+    BoundsAndBooleans f;
+    auto & tm = f.tm;
+    term_t const x_geq_3_and_r = tm.mk_binary_and(f.x_geq_3, f.r);
+    std::vector<term_t> formulas = {tm.mk_implies(f.p, f.x_geq_5), tm.mk_implies(f.x_geq_3, f.r),
+                                    tm.mk_implies(x_geq_3_and_r, f.s), tm.mk_implies(x_geq_3_and_r, tm.mk_not(f.s))};
+    EXPECT_EQ(samet::smt::Result::SAT, CDCL(tm).check_sat(formulas));
+    // As above, but p or q and p or not q force p
+    formulas.push_back(tm.mk_binary_or(f.p, f.q));
+    formulas.push_back(tm.mk_binary_or(f.p, tm.mk_not(f.q)));
+    EXPECT_EQ(samet::smt::Result::UNSAT, CDCL(tm).check_sat(formulas));
+}
+
+TEST(SMT_CDCL_LA_ConflictDependsOnChainOfImpliedBounds) {
+    // p forces x >= 5, which implies x >= 4, x >= 3 and x >= 2; x >= 2 forces r and then both s and not s
+    BoundsAndBooleans f;
+    auto & tm = f.tm;
+    term_t const x_geq_4 = tm.mk_arithmetic_geq(f.x, tm.mk_rational_constant(4));
+    term_t const x_geq_2 = tm.mk_arithmetic_geq(f.x, tm.mk_rational_constant(2));
+    term_t const x_geq_2_and_r = tm.mk_binary_and(x_geq_2, f.r);
+    std::vector<term_t> formulas = {tm.mk_implies(f.p, f.x_geq_5), tm.mk_binary_or(x_geq_4, f.q),
+                                    tm.mk_binary_or(f.x_geq_3, f.q), tm.mk_implies(x_geq_2, f.r),
+                                    tm.mk_implies(x_geq_2_and_r, f.s), tm.mk_implies(x_geq_2_and_r, tm.mk_not(f.s))};
+    EXPECT_EQ(samet::smt::Result::SAT, CDCL(tm).check_sat(formulas));
+    // As above, but p or q and p or not q force p
+    formulas.push_back(tm.mk_binary_or(f.p, f.q));
+    formulas.push_back(tm.mk_binary_or(f.p, tm.mk_not(f.q)));
+    EXPECT_EQ(samet::smt::Result::UNSAT, CDCL(tm).check_sat(formulas));
 }

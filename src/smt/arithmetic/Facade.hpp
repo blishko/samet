@@ -8,6 +8,7 @@
 #include <terms/TermManager.hpp>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace samet::smt::arithmetic {
@@ -23,6 +24,10 @@ public:
     PartialConflictCheckResult partial_satisfiability_check();
     std::vector<sat::Literal> get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
+    /// Returns the next literal implied by an activated one, if there is one; activating it can imply more
+    std::optional<sat::Literal> propagate();
+    /// Returns the reason for a literal that propagate returned; no atom may be declared in between
+    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal l) const;
     void collect_statistics(std::vector<Statistic> &) const;
 private:
     struct Impl;

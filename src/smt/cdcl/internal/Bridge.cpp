@@ -38,7 +38,7 @@ std::optional<sat::Literal> Bridge::cb_decide_polarity(sat::Variable const v) {
     return theory_module.decide_polarity(v);
 }
 std::optional<sat::Literal> Bridge::cb_propagate() {
-    return std::nullopt;
+    return theory_module.propagate();
 }
 bool Bridge::cb_check_found_model(const std::vector<sat::Literal> & model) {
     VERIFY(model.size() == trail.size());
@@ -87,8 +87,8 @@ sat::ExternalClause Bridge::cb_add_external_clause() {
     // The clauses are theory conflicts, which the theory finds again
     return {.literals = std::move(clause), .forgettable = true};
 }
-std::vector<sat::Literal> Bridge::cb_add_reason_clause(sat::Literal propagated_lit) {
-    SHOULD_BE_UNREACHABLE; // Should not be called at the moment, as we do not propagate anything yet
+std::vector<sat::Literal> Bridge::cb_add_reason_clause(sat::Literal const propagated_lit) {
+    return theory_module.explain(propagated_lit);
 }
 
 void Bridge::notify_literals() {
