@@ -50,10 +50,16 @@ ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
         }
         // else: skip this literal
     }
-    for (Literal lit : learnt_clause | std::views::drop(1)) {
-        assert(var_flags[lit.var().index] == Flag::SEEN);
-        var_flags[lit.var().index] = Flag::NOT_SEEN;
-    }
+    // Remove each literal whose reason is a clause with all other literals in the learnt clause or false at level 0.
+    // The first literal stays: its own variable is no longer SEEN.
+    std::erase_if(learnt_clause, [&](Literal const l) {
+        auto const reason = context.reason(l.var());
+        return reason.general_clause() and
+            std::ranges::all_of(context.get_clause(reason.general_clause_reason()), [&](Literal const r) {
+                return context.decision_level(r.var()) == 0 or var_flags[r.var().index] == Flag::SEEN;
+            });
+    });
+    for (Variable const v : analyzed) { var_flags[v.index] = Flag::NOT_SEEN; }
     assert(std::ranges::all_of(var_flags, [](Flag const flag) { return flag == Flag::NOT_SEEN; }));
     dec_lev_t level = compute_backtrack_level();
     return {level, Clause(std::exchange(learnt_clause, {}))};

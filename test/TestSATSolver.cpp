@@ -419,6 +419,15 @@ TEST(SAT_ExternalPropagator_FalseLemmaIsKept) {
               Result::UNSAT);
 }
 
+TEST(SAT_LearntClause_KeepsNeededLiterals) {
+    // The solver decides 1 and 2, which force 3, and then 4, which leads to a conflict that depends on 2, 3 and 4.
+    // The clause learnt from it needs -3, since 2 alone does not force 3: every model has 2, -3 and 4.
+    ImplicationTheory theory({}, dimacs_literals({1, 2, 4}));
+    ASSERT_EQ(solve_with_theory(theory, {{-1, -2, 3, 0}, {-2, -3, -4, 5, 0}, {-2, -3, -4, -5, 0}, {2, 6, 0}, {2, -6, 0},
+                                         {4, 7, 0}, {4, -7, 0}}),
+              Result::SAT);
+}
+
 TEST(SAT_Statistics_ExternalPropagations) {
     // The theory makes the solver decide 1, and only the theory's implication 1 -> 2 can assign 2
     ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
