@@ -22,6 +22,7 @@ Exits with 1 if any answer is wrong.
 import argparse
 import concurrent.futures
 import csv
+import math
 import os
 import pathlib
 import re
@@ -74,7 +75,9 @@ def run_benchmark(solver, path, cpu_limit, memory_limit):
     """Runs the solver on one benchmark. Must run in a single-threaded process, one benchmark at a time."""
 
     def set_limits():
-        resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit + 1))
+        # The system can stop a process before its measured time reaches the limit, so leave some headroom
+        system_limit = math.ceil(1.1 * cpu_limit)
+        resource.setrlimit(resource.RLIMIT_CPU, (system_limit, system_limit + 1))
         resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
 
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -86,7 +89,7 @@ def run_benchmark(solver, path, cpu_limit, memory_limit):
         stdout, stderr, returncode = "", "", None
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
     cpu_time = (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
-    timed_out = returncode is None or returncode == -signal.SIGXCPU
+    timed_out = returncode is None or returncode == -signal.SIGXCPU or cpu_time >= cpu_limit
 
     statistics = {}
     details = []
