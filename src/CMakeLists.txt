@@ -12,6 +12,7 @@ target_sources(libsamet
         numbers/Rationals.cpp
         sat/Solver.cpp
         sat/internal/Assignment.cpp
+        sat/internal/ClauseMinimizer.cpp
         sat/internal/ConflictAnalysis.cpp
         sat/internal/Context.cpp
         sat/internal/ExternalPropagatorProxy.cpp

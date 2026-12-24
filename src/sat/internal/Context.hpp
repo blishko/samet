@@ -31,6 +31,7 @@ public:
     /// helper methods
 
     [[nodiscard]] auto const & current_trail() const { return trail.get_trail(); }
+    [[nodiscard]] std::size_t var_count() const { return assignment.var_count(); }
     [[nodiscard]] dec_lev_t current_decision_level() const { return trail.current_decision_level(); }
     [[nodiscard]] dec_lev_t decision_level(Variable v) const { return implication_graph.decision_level(v); }
     [[nodiscard]] implication_graph::Reason reason(Variable v) const { return implication_graph.reason(v); }

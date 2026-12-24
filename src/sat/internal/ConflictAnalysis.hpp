@@ -2,6 +2,7 @@
 #define CONFLICTANALYSIS_HPP
 
 #include "ClauseAllocator.hpp"
+#include "ClauseMinimizer.hpp"
 
 #include <sat/Types.hpp>
 
@@ -23,7 +24,7 @@ struct Conflict {
 
 class ConflictAnalysis {
 public:
-    explicit ConflictAnalysis(Context const & context) : context(context) {}
+    explicit ConflictAnalysis(Context const & context) : context(context), minimizer(context) {}
     ConflictAnalysisResult analyze_conflict(Conflict);
     void new_var();
     /// The variables above level 0 of the conflict and of the reasons resolved in the last analysis
@@ -39,6 +40,7 @@ private:
     std::size_t current_level_count = 0;
     std::vector<Literal> learnt_clause;
     std::vector<Variable> analyzed;
+    ClauseMinimizer minimizer;
 };
 }
 
