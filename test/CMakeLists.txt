@@ -4,6 +4,7 @@ add_executable(test_runner main.cpp
         TestCommandLine.cpp
         TestDecisionHeuristic.cpp
         TestIntegers.cpp
+        TestModel.cpp
         TestRationals.cpp
         TestSATSolver.cpp
         TestSimplex.cpp
