@@ -18,6 +18,7 @@
 #include <set>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace samet::smt::arithmetic {
 
@@ -99,6 +100,7 @@ public:
         std::optional<Conflict> maybeConflict; // The existing bound that the new one contradicts
     };
     void notify_new_var();
+    [[nodiscard]] std::size_t var_count() const { return bounds_per_var.size(); }
     NewBoundResult try_add_bound(Handle h, Bound b);
     template<typename TFun> void for_each_unprocessed_bound(TFun && fun) const;
     void mark_all_bounds_processed() { next_unprocessed_bound = bound_trace.size(); }
@@ -214,6 +216,7 @@ bool BoundsTracking::has_any_bound(Handle const var) const {
 class Assignment {
 public:
     void notify_new_var();
+    [[nodiscard]] std::size_t var_count() const { return values.size(); }
     [[nodiscard]] Delta const & get_value(Handle var) const;
     [[nodiscard]] Delta const & get_checkpoint_value(Handle var) const;
     void set_value(Handle var, Delta val);
@@ -291,6 +294,8 @@ struct Simplex::Impl {
     Conflict get_conflict();
 
     std::strong_ordering compare_var_value_to(Handle v, Rational const &);
+
+    [[nodiscard]] std::optional<std::vector<Rational>> get_model() const;
 
     [[nodiscard]] Statistics const & statistics() const { return stats; }
 
@@ -589,6 +594,52 @@ std::strong_ordering Simplex::Impl::compare_var_value_to(Handle v, Rational cons
     return compare(d, r);
 }
 
+std::optional<std::vector<Rational>> Simplex::Impl::get_model() const {
+    auto const var_count = assignment.var_count();
+    VERIFY(bounds_tracking.var_count() == var_count);
+    Rational delta{1}; // The value of the symbolic infinitesimal
+    for (Handle::id_t id = 0; id < var_count; ++id) {
+        Handle const var{id};
+        for (auto const * bound : {bounds_tracking.get_lower_bound(var), bounds_tracking.get_upper_bound(var)}) {
+            if (not bound) { continue; }
+            VERIFY(not tableau.is_quasibasic(var)); // The value would be out of date
+            if (not is_bound_satisfied(*bound, get_value(var))) { return std::nullopt; }
+            auto const slack = get_value(var) - as_delta(*bound);
+            // With opposite signs, the slack shrinks as delta grows and reaches zero at -r/d
+            if (slack.r().sign() * slack.d().sign() < 0) { delta = std::min(delta, -slack.r() / slack.d()); }
+        }
+    }
+
+    std::vector<Rational> model(var_count);
+    std::vector<bool> is_computed(var_count);
+    std::vector<Handle> to_compute;
+    for (Handle::id_t id = 0; id < var_count; ++id) {
+        Handle const var{id};
+        if (tableau.is_quasibasic(var)) {
+            to_compute.push_back(var);
+            continue;
+        }
+        model[id] = get_value(var).r() + delta * get_value(var).d();
+        is_computed[id] = true;
+    }
+    while (not to_compute.empty()) {
+        Handle const var = to_compute.back();
+        if (is_computed[as_id(var)]) {
+            to_compute.pop_back();
+            continue;
+        }
+        auto const & row = tableau.get_row_polynomial(var);
+        for (auto const & term : row) {
+            VERIFY(as_id(term.var) < var_count);
+            if (not is_computed[as_id(term.var)]) { to_compute.push_back(term.var); }
+        }
+        if (to_compute.back() != var) { continue; }
+        for (auto const & [coeff, row_var] : row) { model[as_id(var)] += coeff * model[as_id(row_var)]; }
+        is_computed[as_id(var)] = true;
+    }
+    return model;
+}
+
 // Forwarding methods
 Simplex::Simplex() : impl(std::make_unique<Impl>()) {}
 Simplex::~Simplex() = default;
@@ -633,6 +684,8 @@ Simplex::Conflict Simplex::get_conflict() {
 std::strong_ordering Simplex::compare_var_value_to(Handle const v, Rational const & r) {
     return impl->compare_var_value_to(v, r);
 }
+
+std::optional<std::vector<Rational>> Simplex::get_model() const { return impl->get_model(); }
 
 Simplex::Statistics const & Simplex::statistics() const { return impl->statistics(); }
 

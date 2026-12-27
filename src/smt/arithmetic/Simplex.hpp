@@ -62,6 +62,9 @@ public:
 
     std::strong_ordering compare_var_value_to(Handle, Rational const &);
 
+    /// Values that satisfy all bounds, indexed by handle ids; nothing if the current values violate a bound
+    [[nodiscard]] std::optional<std::vector<Rational>> get_model() const;
+
     [[nodiscard]] Statistics const & statistics() const;
 private:
     struct Impl;

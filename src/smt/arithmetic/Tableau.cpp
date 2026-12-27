@@ -111,7 +111,7 @@ void Tableau::deactivate_row(Handle const v) {
 }
 
 Polynomial<Handle> const & Tableau::get_row_polynomial(Handle const var) const {
-    assert(is_basic(var));
+    assert(is_basic(var) or is_quasibasic(var));
     return *row(var);
 }
 
