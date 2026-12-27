@@ -18,6 +18,12 @@
 
 using namespace samet::sat;
 
+Result solve(std::vector<Clause> const & clauses, ExternalPropagator * propagator = nullptr) {
+    ExternalSolver solver;
+    solver.connect_external_propagator(propagator);
+    return solver.check(clauses);
+}
+
 // struct Pigeons : samet::StrongType<std::size_t, Pigeons> {};
 // struct Holes : samet::StrongType<std::size_t, Holes>{};
 using Pigeons = samet::StrongType<std::size_t, struct PigeonTag>;
@@ -68,9 +74,7 @@ struct PigeonHoleProblem {
 };
 
 Result solve_pigeon_hole(Pigeons p, Holes h) {
-    ExternalSolver sat_solver;
-    PigeonHoleProblem problem{p, h};
-    return sat_solver.check(problem.generate());
+    return solve(PigeonHoleProblem{p, h}.generate());
 }
 
 TEST(SAT_PigeonHole_TwoPigeons_OneHole) {
@@ -128,9 +132,7 @@ struct DecisionCountingPropagator : public ExternalPropagator {
     std::size_t decisions_made{0};
 };
     DecisionCountingPropagator propagator;
-    ExternalSolver solver;
-    solver.connect_external_propagator(&propagator);
-    auto const res = solver.check(from_dimacs({{1,2,0}}));
+    auto const res = solve(from_dimacs({{1,2,0}}), &propagator);
     ASSERT_EQ(res, Result::SAT);
     EXPECT_TRUE(propagator.decisions_made > 0);
 }
@@ -309,9 +311,7 @@ std::vector<Literal> dimacs_literals(std::vector<int> const & lits) {
 }
 
 Result solve_with_theory(ExternalPropagator & theory, std::vector<std::vector<int>> const & dimacs_clauses) {
-    ExternalSolver solver;
-    solver.connect_external_propagator(&theory);
-    return solver.check(from_dimacs(dimacs_clauses));
+    return solve(from_dimacs(dimacs_clauses), &theory);
 }
 
 TEST(SAT_ExternalPropagator_PropagationLeadsToConflict) {
