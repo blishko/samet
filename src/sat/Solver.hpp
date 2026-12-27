@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace samet::sat {
@@ -39,6 +40,8 @@ public:
     ~ExternalSolver();
     /// Throws std::logic_error if validation finds an invalid model
     Result check(std::vector<Clause> const & clauses);
+    /// The true literal of each variable, in the order of the variables; nothing unless the last answer was SAT
+    [[nodiscard]] std::optional<std::vector<Literal>> get_model() const;
     void connect_external_propagator(ExternalPropagator *);
     [[nodiscard]] Statistics const & statistics() const;
 private:

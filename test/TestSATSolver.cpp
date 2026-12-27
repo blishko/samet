@@ -124,6 +124,23 @@ std::vector<Clause> from_dimacs(std::vector<std::vector<int>> const & dimacs_cla
     return clauses;
 }
 
+TEST(SAT_Model_Sat) {
+    // Only 1 and -2 satisfy the clauses
+    ExternalSolver solver;
+    auto const res = solver.check(from_dimacs({{1, 2, 0}, {1, -2, 0}, {-1, -2, 0}}));
+    auto const model = solver.get_model();
+    ASSERT_EQ(res, Result::SAT);
+    EXPECT_EQ(model, (std::vector{dimacs_literal(1), dimacs_literal(-2)}));
+}
+
+TEST(SAT_Model_Unsat) {
+    ExternalSolver solver;
+    auto const res = solver.check(from_dimacs({{1, 0}, {-1, 0}}));
+    auto const model = solver.get_model();
+    ASSERT_EQ(res, Result::UNSAT);
+    EXPECT_EQ(model, std::nullopt);
+}
+
 TEST(SAT_ExternalPropagator_CountDecisions) {
 struct DecisionCountingPropagator : public ExternalPropagator {
     void notify_new_decision_level() override {
