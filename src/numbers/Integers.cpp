@@ -2,10 +2,10 @@
 
 #include <numbers/Utils.hpp>
 
-#include <utils/Todo.hpp>
-
 #include <cassert>
+#include <format>
 #include <numeric>
+#include <string>
 
 
 namespace samet {
@@ -284,12 +284,23 @@ uint64_t Integer::hash() const {
     }
 }
 
+namespace {
+// The number of decimal digits that are read or printed at once
+constexpr size_t chunk_size = 18;
+constexpr int64_t chunk_scale = 1'000'000'000'000'000'000; // 10^chunk_size
+} // namespace
+
 std::string Integer::pp() const {
     if (std::holds_alternative<Small>(rep)) {
         auto val = std::get<Small>(rep).value;
         return std::to_string(val);
     }
-    TODO;
+    auto rest = std::get<LargeIntegerRef>(rep);
+    std::string digits;
+    while (not rest.fits_small()) {
+        digits = std::format("{:0{}}", rest.divide(chunk_scale), chunk_size) + digits;
+    }
+    return std::to_string(rest.to_small()) + digits;
 }
 
 Integer Integer::parse(std::string_view const sv) {
@@ -313,8 +324,6 @@ Integer Integer::parse(std::string_view const sv) {
 
     // Read the digits in chunks that fit into int64_t, whose maximum has 19 digits. Only the first chunk can be
     // shorter, or even empty, and the result is still zero when it is read, so all chunks are scaled the same way.
-    constexpr size_t chunk_size = 18;
-    constexpr int64_t chunk_scale = 1'000'000'000'000'000'000; // 10^chunk_size
     Integer result{0};
     size_t chunk_start = pos;
     size_t chunk_end = pos + (sv.size() - pos) % chunk_size;

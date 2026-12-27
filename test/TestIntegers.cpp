@@ -84,3 +84,15 @@ TEST(Integers_Parse_DoesNotFitInt64) {
     EXPECT_EQ(Integer::parse("1" + std::string(35, '0')), ten_to_ten * ten_to_ten * ten_to_ten * Integer{100'000});
     EXPECT_EQ(Integer::parse("1" + std::string(40, '0')), ten_to_ten * ten_to_ten * ten_to_ten * ten_to_ten);
 }
+
+TEST(Integers_PrintedValueParsesBack) {
+    // Around powers of ten, most digits are zeros or nines
+    for (int zeros = 0; zeros <= 60; ++zeros) {
+        Integer const power = Integer::parse("1" + std::string(zeros, '0'));
+        for (int const offset : {-1, 0, 1}) {
+            Integer const value = power + Integer{offset};
+            EXPECT_EQ(Integer::parse(value.pp()), value);
+            EXPECT_EQ(Integer::parse((-value).pp()), -value);
+        }
+    }
+}
