@@ -19,7 +19,7 @@
 using namespace samet::sat;
 
 Result solve(std::vector<Clause> const & clauses, ExternalPropagator * propagator = nullptr) {
-    ExternalSolver solver;
+    ExternalSolver solver{{.validate_model = true}};
     solver.connect_external_propagator(propagator);
     return solver.check(clauses);
 }

@@ -9,6 +9,10 @@
 #include <vector>
 
 namespace samet::sat {
+struct SolverOptions {
+    bool validate_model = false; // After SAT, check that the model satisfies the clauses
+};
+
 class ExternalSolver {
 public:
     /// Counters of the work done by the solver. For a given input and build, they are deterministic.
@@ -31,8 +35,9 @@ public:
         }
     };
 
-    ExternalSolver();
+    explicit ExternalSolver(SolverOptions = {});
     ~ExternalSolver();
+    /// Throws std::logic_error if validation finds an invalid model
     Result check(std::vector<Clause> const & clauses);
     void connect_external_propagator(ExternalPropagator *);
     [[nodiscard]] Statistics const & statistics() const;
