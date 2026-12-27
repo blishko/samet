@@ -331,7 +331,7 @@ LargeInteger & LargeInteger::operator<<=(std::uint64_t const shift) {
     return *this;
 }
 
-void LargeInteger::exact_divide(std::uint64_t const divisor) {
+std::uint64_t LargeInteger::divide(std::uint64_t const divisor) {
     VERIFY(divisor != 0);
     VERIFY(not limbs.empty());
 
@@ -342,9 +342,9 @@ void LargeInteger::exact_divide(std::uint64_t const divisor) {
         rem = static_cast<uint64_t>(cur % divisor);
         limbs[i] = q;
     }
-    VERIFY(rem == 0);
     while (not limbs.empty() and limbs.back() == 0) { limbs.pop_back(); }
     if (limbs.empty()) { negative = false; }
+    return rem;
 }
 
 void LargeInteger::set_bit(uint64_t const bit_index) {

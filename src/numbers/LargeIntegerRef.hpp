@@ -31,7 +31,8 @@ public:
     LargeIntegerRef & operator>>=(uint64_t);
     LargeIntegerRef & operator<<=(uint64_t);
 
-    void exact_divide(uint64_t);
+    /// Rounds toward zero and returns the remainder of the absolute value
+    uint64_t divide(uint64_t);
     void set_bit(uint64_t);
 
     LargeIntegerRef(LargeIntegerRef && other)  noexcept : value(other.value) {

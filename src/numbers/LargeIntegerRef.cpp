@@ -59,8 +59,8 @@ LargeIntegerRef & LargeIntegerRef::operator<<=(std::uint64_t const shift) {
     return *this;
 }
 
-void LargeIntegerRef::exact_divide(std::uint64_t const divisor) {
-    return value->exact_divide(divisor);
+std::uint64_t LargeIntegerRef::divide(std::uint64_t const divisor) {
+    return value->divide(divisor);
 }
 
 void LargeIntegerRef::set_bit(uint64_t const bit_index) {

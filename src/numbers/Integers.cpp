@@ -350,7 +350,8 @@ void Integer::exact_divide(uint64_t const divisor) {
             int64_t const signed_q = negative ? -static_cast<int64_t>(q) : static_cast<int64_t>(q);
             v.value = signed_q;
         } else {
-            v.exact_divide(divisor);
+            uint64_t const r = v.divide(divisor);
+            VERIFY(r == 0);
             if (v.fits_small()) {
                 rep = Small{v.to_small()};
             }
