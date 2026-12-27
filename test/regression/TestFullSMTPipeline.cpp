@@ -65,6 +65,42 @@ TEST(SMT_LIB_LongDecimal) {
     EXPECT_EQ(out.str(), "unsat\n");
 }
 
+namespace {
+bool are_equivalent(std::string const & first, std::string const & second) {
+    std::istringstream script{R"(
+    (set-logic QF_LRA)
+    (declare-fun a () Bool)
+    (declare-fun b () Bool)
+    (declare-fun c () Bool)
+    (declare-fun d () Bool)
+    (declare-fun x () Real)
+    (declare-fun y () Real)
+    (declare-fun z () Real)
+    (assert (not (= )" + first + " " + second + R"()))
+    (check-sat)
+    )"
+    };
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    return out.str() == "unsat\n";
+}
+} // namespace
+
+// Operators that SMT-LIB defines for more than two arguments by means of the binary ones
+TEST(SMT_LIB_OperatorsWithMoreArguments) {
+    EXPECT_TRUE(are_equivalent("(= x y z)", "(and (= x y) (= y z))"));
+    EXPECT_TRUE(are_equivalent("(= a b c)", "(and (= a b) (= b c))"));
+    EXPECT_TRUE(are_equivalent("(< x y z)", "(and (< x y) (< y z))"));
+    EXPECT_TRUE(are_equivalent("(<= x y z)", "(and (<= x y) (<= y z))"));
+    EXPECT_TRUE(are_equivalent("(> x y z)", "(and (> x y) (> y z))"));
+    EXPECT_TRUE(are_equivalent("(>= x y z)", "(and (>= x y) (>= y z))"));
+    EXPECT_TRUE(are_equivalent("(=> a b c)", "(=> a (=> b c))"));
+    EXPECT_TRUE(are_equivalent("(=> a b c d)", "(=> a (=> b (=> c d)))"));
+    EXPECT_TRUE(are_equivalent("(xor a b c)", "(xor (xor a b) c)"));
+    EXPECT_TRUE(are_equivalent("(- x y z)", "(- (- x y) z)"));
+    EXPECT_TRUE(are_equivalent("(/ x 2.0 4.0)", "(/ (/ x 2.0) 4.0)"));
+}
+
 TEST(SMT_LIB_InterpretFile_MissingFile) {
     auto const result = Interpreter{}.interpret_file("no/such/directory/input.smt2");
     EXPECT_FALSE(result.has_value());

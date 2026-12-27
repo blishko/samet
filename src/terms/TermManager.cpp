@@ -9,9 +9,12 @@
 #include <utils/Todo.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 #include <numeric>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace samet {
 template<>
@@ -98,6 +101,32 @@ term_t Converter::poly_to_term(poly_t const & poly) {
         mono_terms.push_back(monomial_to_term(mono));
     }
     return term_table.arithmetic_polynomial(mono_terms);
+}
+
+using BinaryOperation = term_t (TermManager::*)(term_t, term_t);
+
+/// (and (op x y) (op y z)) for arguments x y z (:chainable in SMT-LIB)
+term_t chain(TermManager & tm, std::span<term_t const> const args, BinaryOperation const op)
+{
+    VERIFY(args.size() >= 2);
+    std::vector<term_t> conjuncts;
+    for (std::size_t i = 1; i < args.size(); ++i)
+    {
+        conjuncts.push_back((tm.*op)(args[i - 1], args[i]));
+    }
+    return tm.mk_and(conjuncts);
+}
+
+/// (op (op x y) z) for arguments x y z (:left-assoc in SMT-LIB)
+term_t fold_left(TermManager & tm, std::span<term_t const> const args, BinaryOperation const op)
+{
+    VERIFY(args.size() >= 2);
+    term_t result = args.front();
+    for (term_t const arg : args.subspan(1))
+    {
+        result = (tm.*op)(result, arg);
+    }
+    return result;
 }
 
 } // namespace
@@ -245,23 +274,19 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
 {
     if (op == ">=")
     {
-        assert(args.size() == 2);
-        return mk_arithmetic_geq(args[0], args[1]);
+        return chain(*this, args, &TermManager::mk_arithmetic_geq);
     }
     else if (op == "<=")
     {
-        assert(args.size() == 2);
-        return mk_arithmetic_leq(args[0], args[1]);
+        return chain(*this, args, &TermManager::mk_arithmetic_leq);
     }
     else if (op == "<")
     {
-        assert(args.size() == 2);
-        return mk_arithmetic_lt(args[0], args[1]);
+        return chain(*this, args, &TermManager::mk_arithmetic_lt);
     }
     else if (op == ">")
     {
-        assert(args.size() == 2);
-        return mk_arithmetic_gt(args[0], args[1]);
+        return chain(*this, args, &TermManager::mk_arithmetic_gt);
     }
     else if (op == "=")
     {
@@ -277,12 +302,17 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
     }
     else if (op == "=>")
     {
-        assert(args.size() == 2);
-        return mk_implies(args[0], args[1]);
+        // (=> x y z) is (or (not x) (not y) z)
+        VERIFY(args.size() >= 2);
+        for (term_t & arg : args.first(args.size() - 1))
+        {
+            arg = opposite_term(arg);
+        }
+        return mk_or(args);
     }
     else if (op == "not")
     {
-        assert(args.size() == 1);
+        VERIFY(args.size() == 1);
         return terms::opposite_term(args[0]);
     }
     else if (op == "-")
@@ -293,8 +323,8 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
         }
         else
         {
-            assert(args.size() == 2);
-            return mk_arithmetic_minus(args[0], args[1]);
+            VERIFY(args.size() >= 2);
+            return mk_arithmetic_minus(args[0], mk_arithmetic_plus(args.subspan(1)));
         }
     }
     else if (op == "+")
@@ -307,18 +337,16 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
     }
     else if (op == "/")
     {
-        assert(args.size() == 2);
-        return mk_divides(args[0], args[1]);
+        return fold_left(*this, args, &TermManager::mk_divides);
     }
     else if (op == "ite")
     {
-        assert(args.size() == 3);
+        VERIFY(args.size() == 3);
         return mk_ite(args[0], args[1], args[2]);
     }
     else if (op == "xor")
     {
-        assert(args.size() == 2);
-        return mk_xor(args[0], args[1]);
+        return fold_left(*this, args, &TermManager::mk_xor);
     }
     else if (op == "distinct")
     {
@@ -367,11 +395,7 @@ term_t TermManager::mk_app(std::span<term_t> args)
 
 term_t TermManager::mk_eq(std::span<term_t> args)
 {
-    if (args.size() == 2)
-    {
-        return mk_binary_eq(args[0], args[1]);
-    }
-    TODO;
+    return chain(*this, args, &TermManager::mk_binary_eq);
 }
 
 term_t TermManager::mk_binary_eq(term_t t1, term_t t2)

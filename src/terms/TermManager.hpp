@@ -47,7 +47,6 @@ public:
 
     /**
      * Gets the equality term for the list of arguments.
-     * At the moment only binary equality is supported.
      * @param args terms that are to be equal
      * @return the equality term
      */
