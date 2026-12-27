@@ -1,5 +1,7 @@
 #include "Tableau.hpp"
 
+#include <utils/Macros.hpp>
+
 #include <algorithm>
 
 namespace samet::smt::arithmetic {
@@ -44,6 +46,7 @@ Tableau::Handle Tableau::declare_var() {
 }
 
 Tableau::Handle Tableau::declare_polynomial(std::unique_ptr<row_t> poly) {
+    VERIFY(poly and std::ranges::all_of(*poly, [this](Handle const v) { return is_known(v); }, &row_t::Term::var));
     auto const handle = new_var();
     set_as_quasibasic(handle);
     assert(not row(handle));
