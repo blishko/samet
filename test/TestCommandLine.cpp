@@ -34,6 +34,13 @@ TEST(CLI_FlagAfterInputFile) {
     EXPECT_TRUE(options->print_statistics);
 }
 
+TEST(CLI_ValidateModels) {
+    auto const options = parse({"--validate-models", "input.smt2"});
+    ASSERT_TRUE(options.has_value());
+    EXPECT_TRUE(options->validate_models);
+    EXPECT_FALSE(options->print_statistics);
+}
+
 TEST(CLI_HelpWithoutInputFile) {
     auto const options = parse({"--help"});
     ASSERT_TRUE(options.has_value());

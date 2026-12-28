@@ -12,6 +12,7 @@ namespace samet::cli {
 struct Options {
     std::optional<std::string> input_file; // Absent only if help is requested
     bool print_statistics = false;
+    bool validate_models = false;
     bool show_help = false;
 };
 

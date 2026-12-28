@@ -127,7 +127,7 @@ TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
     )"
     };
     std::ostringstream out;
-    Interpreter{}.interpret(script, out);
+    Interpreter{nullptr, {.validate_model = true}}.interpret(script, out);
     EXPECT_EQ(out.str(), "sat\n");
 }
 
@@ -160,6 +160,6 @@ TEST(SMTLIB_Regression_SAT_InsufficientPropagationWhileProcessingExternalInforma
     )"
     };
     std::ostringstream out;
-    Interpreter{}.interpret(script, out);
+    Interpreter{nullptr, {.validate_model = true}}.interpret(script, out);
     EXPECT_EQ(out.str(), "sat\n");
 }

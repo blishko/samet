@@ -21,7 +21,8 @@ int main( int argc, char * argv[] ) {
     }
 
     auto const statistics_output = options->print_statistics ? &std::cerr : nullptr;
-    auto const result = frontend::smt::Interpreter(statistics_output).interpret_file(options->input_file.value());
+    frontend::smt::Interpreter interpreter(statistics_output, {.validate_model = options->validate_models});
+    auto const result = interpreter.interpret_file(options->input_file.value());
     if (not result) {
         std::cerr << result.error() << '\n';
         return 1;

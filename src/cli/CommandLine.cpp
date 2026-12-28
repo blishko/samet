@@ -18,6 +18,8 @@ struct Flag {
 constexpr std::array flags{
     Flag{"--help", "Print this message and exit", &Options::show_help},
     Flag{"--stats", "Print statistics to stderr after each check-sat", &Options::print_statistics},
+    Flag{"--validate-models", "Check that the model satisfies the assertions before answering sat",
+         &Options::validate_models},
 };
 } // namespace
 

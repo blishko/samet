@@ -24,9 +24,11 @@ namespace samet::frontend::smt {
 namespace {
 class Session {
 public:
-    Session(std::istream & input, std::ostream & output, std::ostream * statistics_output)
-        : input(input), output(output), statistics_output(statistics_output), term_manager(), token_stream(Lexer(input)),
-          semantic_context(term_manager), term_parser(token_stream, semantic_context) {}
+    Session(std::istream & input, std::ostream & output, std::ostream * statistics_output,
+            samet::smt::cdcl::SolverOptions const solver_options)
+        : input(input), output(output), statistics_output(statistics_output), solver_options(solver_options),
+          term_manager(), token_stream(Lexer(input)), semantic_context(term_manager),
+          term_parser(token_stream, semantic_context) {}
     void execute();
 private:
     bool execute_command();
@@ -47,6 +49,7 @@ private:
     std::istream & input;
     std::ostream & output;
     std::ostream * statistics_output;
+    samet::smt::cdcl::SolverOptions solver_options;
     terms::TermManager term_manager;
     TokenStream token_stream;
     SemanticContext semantic_context;
@@ -111,7 +114,7 @@ void Session::handle_assert() {
 }
 
 void Session::handle_check_sat() {
-    samet::smt::cdcl::CDCL solver(term_manager);
+    samet::smt::cdcl::CDCL solver(term_manager, solver_options);
     auto answer = solver.check_sat(assertions);
     print(answer);
     if (statistics_output) { print_statistics(solver.statistics()); }
@@ -219,7 +222,7 @@ std::expected<void, std::string> Interpreter::interpret_file(std::string const &
 }
 
 void Interpreter::interpret(std::istream & input, std::ostream & output) {
-    Session session(input, output, statistics_output);
+    Session session(input, output, statistics_output, solver_options);
     session.execute();
 }
 
