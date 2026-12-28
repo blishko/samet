@@ -51,6 +51,50 @@ TEST(SMT_LIB_Statistics) {
     EXPECT_TRUE(line.ends_with(")\n"));
 }
 
+TEST(SMT_LIB_GetModel) {
+    std::string const declarations = R"(
+    (declare-fun x () Real)
+    (declare-fun |a b| () Real)
+    (declare-fun y () Real)
+    (declare-fun z () Real)
+    (declare-fun p () Bool)
+    (declare-fun q () Bool)
+    )";
+    std::string const assertions = R"(
+    (define-fun two () Real 2.0)
+    (assert (= x 5.0))
+    (assert (= |a b| (- 5.0)))
+    (assert (= (* two y) 3.0))
+    (assert (= (* 3.0 z) (- 1.0)))
+    (assert (and p (not q)))
+    (check-sat)
+    )";
+    std::istringstream script{"(set-logic QF_LRA)" + declarations + assertions + "(get-model)"};
+    std::ostringstream out;
+    Interpreter{}.interpret(script, out);
+    std::string const output = out.str();
+    auto const model_begin = output.find('(');
+    auto const model_end = output.rfind(')');
+    ASSERT_TRUE(model_begin < model_end and model_end != std::string::npos);
+    // The assertions must hold if the definitions from the model replace the declarations
+    std::string const definitions = output.substr(model_begin + 1, model_end - model_begin - 1);
+    std::istringstream script_with_model{"(set-logic QF_LRA)" + definitions + assertions};
+    std::stringstream out_with_model;
+    Interpreter{}.interpret(script_with_model, out_with_model);
+    std::string answer;
+    out_with_model >> answer;
+    EXPECT_EQ(answer, "sat");
+}
+
+TEST(SMT_LIB_GetModel_WithoutSat) {
+    for (std::string const commands : {"", "(assert false)(check-sat)"}) {
+        std::istringstream script{"(set-logic QF_LRA)" + commands + "(get-model)"};
+        std::ostringstream out;
+        Interpreter{}.interpret(script, out);
+        EXPECT_TRUE(out.str().contains("error"));
+    }
+}
+
 TEST(SMT_LIB_LongDecimal) {
     std::istringstream script{R"(
     (set-logic QF_LRA)

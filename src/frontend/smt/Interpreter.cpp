@@ -6,6 +6,8 @@
 #include <frontend/smt/TermParser.hpp>
 #include <frontend/smt/TokenStream.hpp>
 
+#include <numbers/Rationals.hpp>
+#include <smt/Model.hpp>
 #include <smt/Statistics.hpp>
 #include <smt/cdcl/CDCL.hpp>
 #include <terms/TermManager.hpp>
@@ -15,6 +17,7 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -22,6 +25,30 @@
 namespace samet::frontend::smt {
 
 namespace {
+std::string to_smtlib(terms::type_t const type) {
+    if (type == terms::type_t::bool_type()) {
+        return "Bool";
+    } else if (type == terms::type_t::real_type()) {
+        return "Real";
+    } else {
+        TODO;
+    }
+}
+
+// SMT-LIB has no literals for negative numbers and fractions
+std::string to_smtlib(Rational const & value) {
+    auto const magnitude = std::format("{}.0", abs(value.num()).pp());
+    auto const numerator = is_negative(value) ? std::format("(- {})", magnitude) : magnitude;
+    return value.den().is_one() ? numerator : std::format("(/ {} {}.0)", numerator, value.den().pp());
+}
+
+std::string to_smtlib(terms::TermManager const & term_manager, terms::term_t const constant) {
+    if (constant == term_manager.get_true_term()) { return "true"; }
+    if (constant == term_manager.get_false_term()) { return "false"; }
+    VERIFY(term_manager.is_arithmetic_constant(constant));
+    return to_smtlib(term_manager.arithmetic_constant_value(constant));
+}
+
 class Session {
 public:
     Session(std::istream & input, std::ostream & output, std::ostream * statistics_output,
@@ -38,6 +65,7 @@ private:
     void handle_define_fun();
     void handle_assert();
     void handle_check_sat();
+    void handle_get_model();
     void handle_set_info();
     void handle_set_option();
 
@@ -55,6 +83,7 @@ private:
     SemanticContext semantic_context;
     TermParser term_parser;
     std::vector<terms::term_t> assertions;
+    std::optional<samet::smt::cdcl::CDCL> solver; // Of the last check-sat
 };
 
 void Session::execute() {
@@ -73,6 +102,8 @@ bool Session::execute_command() {
         return false;
     } else if (command.text == "check-sat") {
         handle_check_sat();
+    } else if (command.text == "get-model") {
+        handle_get_model();
     } else if (command.text == "declare-fun") {
         handle_declare_fun();
     } else if (command.text == "set-logic") {
@@ -114,10 +145,26 @@ void Session::handle_assert() {
 }
 
 void Session::handle_check_sat() {
-    samet::smt::cdcl::CDCL solver(term_manager, solver_options);
-    auto answer = solver.check_sat(assertions);
+    solver.emplace(term_manager, solver_options);
+    auto answer = solver->check_sat(assertions);
     print(answer);
-    if (statistics_output) { print_statistics(solver.statistics()); }
+    if (statistics_output) { print_statistics(solver->statistics()); }
+}
+
+void Session::handle_get_model() {
+    auto model = solver ? solver->get_model(samet::smt::Model::UnknownVariableTreatment::USE_DEFAULT) : std::nullopt;
+    if (not model) {
+        output << R"((error "get-model is allowed only after check-sat answered sat"))" << std::endl;
+        return;
+    }
+    output << "(\n";
+    for (auto const & [name, function] : semantic_context.declared_functions()) {
+        auto const value = model->evaluate(function.symbol_term);
+        VERIFY(value.has_value());
+        output << std::format("  (define-fun |{}| () {} {})\n", name, to_smtlib(function.return_type),
+                              to_smtlib(term_manager, *value));
+    }
+    output << ')' << std::endl;
 }
 
 void Session::handle_set_logic() {

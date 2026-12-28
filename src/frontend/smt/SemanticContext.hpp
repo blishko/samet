@@ -99,6 +99,9 @@ public:
     [[nodiscard]]
     FunctionDeclaration const & get(std::string const &) const;
 
+    [[nodiscard]] auto begin() const { return functions.begin(); }
+    [[nodiscard]] auto end() const { return functions.end(); }
+
 private:
     std::unordered_map<std::string, FunctionDeclaration> functions;
 };
@@ -146,6 +149,9 @@ public:
     terms::type_t get_type_for_symbol(std::string const& symbol);
 
     void declare_uninterpreted_function(std::string const & name, std::vector<terms::type_t> && arg_sorts, terms::type_t ret_type);
+
+    /// Without functions from define-fun
+    [[nodiscard]] FunctionTable const & declared_functions() const { return function_table; }
 
     terms::term_t mk_numeral(std::string const& numeric_string);
     terms::term_t mk_decimal(std::string const& decimal_string);
