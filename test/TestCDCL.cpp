@@ -55,7 +55,7 @@ TEST(SMT_CDCL_Likely_Backtracks) {
     term_t const claim2 = tm.mk_implies(b, c);
     term_t const claim3 = tm.mk_implies(c, d);
     term_t const claim4 = tm.mk_implies(c, tm.mk_not(d));
-    CDCL cdcl(tm);
+    CDCL cdcl(tm, {.validate_model = true});
     auto const res = cdcl.check_sat({claim1, claim2, claim3, claim4});
     EXPECT_EQ(samet::smt::Result::SAT, res);
 }
@@ -100,7 +100,7 @@ TEST(SMT_CDCL_LA_ITE_SatForTrueBranch) {
     term_t const claim1 = manager.mk_arithmetic_leq(ite, zero);
     term_t const claim2 = manager.mk_arithmetic_leq(x, zero);
     term_t const claim3 = manager.mk_arithmetic_gt(y, zero);
-    CDCL cdcl(manager);
+    CDCL cdcl(manager, {.validate_model = true});
     auto const res = cdcl.check_sat({claim1, claim2, claim3});
     EXPECT_EQ(samet::smt::Result::SAT, res);
 }
@@ -116,7 +116,7 @@ TEST(SMT_CDCL_LA_ITE_SatForFalseBranch) {
     term_t const claim1 = manager.mk_arithmetic_leq(ite, zero);
     term_t const claim2 = manager.mk_arithmetic_gt(x, zero);
     term_t const claim3 = manager.mk_arithmetic_leq(y, zero);
-    CDCL cdcl(manager);
+    CDCL cdcl(manager, {.validate_model = true});
     auto const res = cdcl.check_sat({claim1, claim2, claim3});
     EXPECT_EQ(samet::smt::Result::SAT, res);
 }
@@ -166,7 +166,7 @@ struct BoundsAndBooleans {
 TEST(SMT_CDCL_LA_PropagatesImpliedBound) {
     // Before any decision, x >= 5 implies x >= 3, which no clause can assign yet, so the theory propagates it
     BoundsAndBooleans f;
-    CDCL cdcl(f.tm);
+    CDCL cdcl(f.tm, {.validate_model = true});
     ASSERT_EQ(samet::smt::Result::SAT, cdcl.check_sat({f.x_geq_5, f.tm.mk_implies(f.x_geq_3, f.r)}));
     EXPECT_TRUE(statistic(cdcl, "sat", "external-propagations").value_or(0) > 0);
 }
@@ -182,7 +182,8 @@ TEST(SMT_CDCL_LA_ContradictoryBoundsUnderAssumption) {
     BoundsAndBooleans f;
     std::vector<term_t> formulas = {f.tm.mk_binary_or(f.p, f.q), f.tm.mk_implies(f.p, f.x_geq_5),
                                     f.tm.mk_implies(f.p, f.x_leq_4)};
-    EXPECT_EQ(samet::smt::Result::SAT, CDCL(f.tm).check_sat(formulas));
+    auto const result = CDCL(f.tm, {.validate_model = true}).check_sat(formulas);
+    EXPECT_EQ(samet::smt::Result::SAT, result);
     // As above, but q forces them too
     formulas.push_back(f.tm.mk_implies(f.q, f.x_geq_5));
     formulas.push_back(f.tm.mk_implies(f.q, f.x_leq_4));
@@ -196,7 +197,8 @@ TEST(SMT_CDCL_LA_ConflictDependsOnImpliedBound) {
     term_t const x_geq_3_and_r = tm.mk_binary_and(f.x_geq_3, f.r);
     std::vector<term_t> formulas = {tm.mk_implies(f.p, f.x_geq_5), tm.mk_implies(f.x_geq_3, f.r),
                                     tm.mk_implies(x_geq_3_and_r, f.s), tm.mk_implies(x_geq_3_and_r, tm.mk_not(f.s))};
-    EXPECT_EQ(samet::smt::Result::SAT, CDCL(tm).check_sat(formulas));
+    auto const result = CDCL(tm, {.validate_model = true}).check_sat(formulas);
+    EXPECT_EQ(samet::smt::Result::SAT, result);
     // As above, but p or q and p or not q force p
     formulas.push_back(tm.mk_binary_or(f.p, f.q));
     formulas.push_back(tm.mk_binary_or(f.p, tm.mk_not(f.q)));
@@ -213,7 +215,8 @@ TEST(SMT_CDCL_LA_ConflictDependsOnChainOfImpliedBounds) {
     std::vector<term_t> formulas = {tm.mk_implies(f.p, f.x_geq_5), tm.mk_binary_or(x_geq_4, f.q),
                                     tm.mk_binary_or(f.x_geq_3, f.q), tm.mk_implies(x_geq_2, f.r),
                                     tm.mk_implies(x_geq_2_and_r, f.s), tm.mk_implies(x_geq_2_and_r, tm.mk_not(f.s))};
-    EXPECT_EQ(samet::smt::Result::SAT, CDCL(tm).check_sat(formulas));
+    auto const result = CDCL(tm, {.validate_model = true}).check_sat(formulas);
+    EXPECT_EQ(samet::smt::Result::SAT, result);
     // As above, but p or q and p or not q force p
     formulas.push_back(tm.mk_binary_or(f.p, f.q));
     formulas.push_back(tm.mk_binary_or(f.p, tm.mk_not(f.q)));

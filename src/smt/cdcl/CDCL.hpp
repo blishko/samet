@@ -14,11 +14,16 @@ namespace samet::smt::cdcl {
 
 using namespace samet::terms;
 
+struct SolverOptions {
+    bool validate_model = false; // After SAT, check that the model satisfies the formulas
+};
+
 class CDCL {
 public:
-    explicit CDCL(TermManager & tm);
+    explicit CDCL(TermManager & tm, SolverOptions = {});
     ~CDCL();
 
+    /// Throws std::logic_error if validation finds an invalid model
     Result check_sat(std::vector<term_t> formulae);
 
     /// A model of the given formulas that knows all their variables; nothing unless the last answer was SAT

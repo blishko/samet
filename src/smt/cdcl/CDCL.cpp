@@ -2,16 +2,32 @@
 
 #include "internal/Core.hpp"
 
+#include <utils/Macros.hpp>
+
+#include <cstddef>
+#include <format>
 #include <memory>
 #include <optional>
+#include <stdexcept>
+#include <utility>
 
 namespace samet::smt::cdcl {
 
 using namespace internal;
 
+namespace {
+void validate_model(TermManager const & tm, std::vector<term_t> const & formulae, Model model) {
+    for (std::size_t i = 0; i < formulae.size(); ++i) {
+        if (model.evaluate(formulae[i]) != tm.get_true_term()) {
+            throw std::logic_error(std::format("The model does not satisfy formula number {}", i + 1));
+        }
+    }
+}
+} // namespace
+
 struct CDCL::Impl {
 public:
-    explicit Impl(TermManager & tm) : core(tm) {}
+    Impl(TermManager & tm, SolverOptions const options) : tm(tm), options(options), core(tm) {}
 
     Result check_sat(std::vector<term_t> const & formulae);
     [[nodiscard]] std::optional<Model> get_model(Model::UnknownVariableTreatment const treatment) const {
@@ -19,14 +35,22 @@ public:
     }
     [[nodiscard]] std::vector<Statistic> statistics() const { return core.statistics(); }
 private:
+    TermManager & tm;
+    SolverOptions options;
     Core core;
 };
 
 Result CDCL::Impl::check_sat(std::vector<term_t> const & formulae) {
-    return core.check_sat(formulae);
+    auto const result = core.check_sat(formulae);
+    if (result == Result::SAT and options.validate_model) {
+        auto model = get_model(Model::UnknownVariableTreatment::REJECT);
+        VERIFY(model.has_value());
+        validate_model(tm, formulae, std::move(*model));
+    }
+    return result;
 }
 
-CDCL::CDCL(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
+CDCL::CDCL(TermManager & tm, SolverOptions const options) : pimpl(std::make_unique<Impl>(tm, options)) {}
 
 CDCL::~CDCL() = default;
 
