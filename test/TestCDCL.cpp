@@ -238,3 +238,61 @@ TEST(SMT_BooleanModule_VariableValues) {
     ASSERT_TRUE(values.has_value());
     EXPECT_TRUE(*values == expected);
 }
+
+TEST(SMT_CDCL_ModelSatisfiesGivenFormulas) {
+    TermManager tm;
+    auto const real_type = type_t::real_type();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    term_t const x = tm.mk_uninterpreted_constant(real_type);
+    term_t const y = tm.mk_uninterpreted_constant(real_type);
+    term_t const zero = tm.mk_rational_constant(0);
+    term_t const one = tm.mk_rational_constant(1);
+    term_t const five = tm.mk_rational_constant(5);
+    std::vector<std::vector<term_t>> const inputs{
+        {tm.mk_binary_or(b, c), tm.mk_not(b)},
+        {tm.mk_arithmetic_gt(x, zero), tm.mk_not(tm.mk_arithmetic_geq(x, one))},
+        {tm.mk_not(tm.mk_arithmetic_eq(x, y)), tm.mk_arithmetic_eq(tm.mk_arithmetic_plus(x, y), one)},
+        {tm.mk_arithmetic_geq(tm.mk_ite(b, x, y), five), tm.mk_arithmetic_leq(x, one)},
+        // Preprocessing replaces x and then removes the second formula with y
+        {tm.mk_arithmetic_eq(x, five), tm.mk_binary_or(tm.mk_arithmetic_geq(x, one), tm.mk_arithmetic_geq(y, one))},
+    };
+    for (auto const & formulas : inputs) {
+        CDCL cdcl(tm);
+        auto const result = cdcl.check_sat(formulas);
+        auto model = cdcl.get_model(samet::smt::Model::UnknownVariableTreatment::REJECT);
+        ASSERT_EQ(result, samet::smt::Result::SAT);
+        ASSERT_TRUE(model.has_value());
+        for (term_t const formula : formulas) {
+            auto const value = model->evaluate(formula);
+            EXPECT_EQ(value, tm.get_true_term());
+        }
+    }
+}
+
+TEST(SMT_CDCL_ModelTreatsOtherVariablesAsUnknown) {
+    TermManager tm;
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const other = tm.mk_boolean_uninterpreted_constant();
+    CDCL cdcl(tm);
+    auto const result = cdcl.check_sat({b});
+    auto rejecting_model = cdcl.get_model(samet::smt::Model::UnknownVariableTreatment::REJECT);
+    auto model_with_defaults = cdcl.get_model(samet::smt::Model::UnknownVariableTreatment::USE_DEFAULT);
+    ASSERT_EQ(result, samet::smt::Result::SAT);
+    ASSERT_TRUE(rejecting_model.has_value());
+    ASSERT_TRUE(model_with_defaults.has_value());
+    auto const no_value = rejecting_model->evaluate(other);
+    auto const default_value = model_with_defaults->evaluate(other);
+    EXPECT_FALSE(no_value.has_value());
+    EXPECT_EQ(default_value, tm.get_false_term());
+}
+
+TEST(SMT_CDCL_NoModelForUnsat) {
+    TermManager tm;
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    CDCL cdcl(tm);
+    auto const result = cdcl.check_sat({b, tm.mk_not(b)});
+    auto const model = cdcl.get_model(samet::smt::Model::UnknownVariableTreatment::USE_DEFAULT);
+    EXPECT_EQ(result, samet::smt::Result::UNSAT);
+    EXPECT_FALSE(model.has_value());
+}

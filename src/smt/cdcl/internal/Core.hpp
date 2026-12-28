@@ -4,9 +4,11 @@
 #include "BooleanModule.hpp"
 #include "Bridge.hpp"
 #include "Internalizer.hpp"
+#include "Preprocessor.hpp"
 #include "TheoryModule.hpp"
 
 #include <sat/Types.hpp>
+#include <smt/Model.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
@@ -14,6 +16,7 @@
 #include <utils/Todo.hpp>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace samet::smt::cdcl::internal {
@@ -33,6 +36,8 @@ public:
     }
 
     Result check_sat(std::vector<terms::term_t> const & formulae);
+    /// A model of the given formulas that knows all their variables; nothing unless the last answer was SAT
+    [[nodiscard]] std::optional<Model> get_model(Model::UnknownVariableTreatment) const;
     [[nodiscard]] std::vector<Statistic> statistics() const;
 private:
     class InternalizerAdapter : public InternalizerDelegate {
@@ -56,6 +61,9 @@ private:
     std::unique_ptr<BooleanModule> boolean_module;
     std::unique_ptr<TheoryModule> theory_module;
     std::unique_ptr<Bridge> bridge;
+
+    std::vector<term_t> given_formulae;
+    preprocessing::Preprocessor::Substitutions substitutions;
 };
 } // namespace
 

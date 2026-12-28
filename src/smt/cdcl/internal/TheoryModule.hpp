@@ -2,6 +2,7 @@
 #define SAMET_THEORYMODULE_HPP
 
 #include <sat/Types.hpp>
+#include <smt/Model.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
@@ -33,6 +34,8 @@ public:
     std::optional<sat::Literal> propagate();
     /// Returns the reason for a literal that propagate returned: a clause whose other literals were false then
     [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal) const;
+    /// Values of the theory variables; nothing if the current values violate an asserted literal
+    [[nodiscard]] std::optional<Model::Values> get_variable_values() const;
     void collect_statistics(std::vector<Statistic> &) const;
 
 

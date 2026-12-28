@@ -1,11 +1,13 @@
 #ifndef SAMET_CDCL_HPP
 #define SAMET_CDCL_HPP
 
+#include <smt/Model.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace samet::smt::cdcl {
@@ -18,6 +20,9 @@ public:
     ~CDCL();
 
     Result check_sat(std::vector<term_t> formulae);
+
+    /// A model of the given formulas that knows all their variables; nothing unless the last answer was SAT
+    [[nodiscard]] std::optional<Model> get_model(Model::UnknownVariableTreatment) const;
 
     /// Counters of the work done by the solver's components, see `Statistic`
     [[nodiscard]] std::vector<Statistic> statistics() const;

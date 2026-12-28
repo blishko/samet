@@ -25,6 +25,9 @@ struct TheoryModule::Impl {
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     std::optional<sat::Literal> propagate() { return arithmetic_solver->propagate(); }
     [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal const l) const { return arithmetic_solver->explain(l); }
+    [[nodiscard]] std::optional<Model::Values> get_variable_values() const {
+        return arithmetic_solver->get_variable_values();
+    }
     void collect_statistics(std::vector<Statistic> & out) const { arithmetic_solver->collect_statistics(out); }
 private:
     TermManager & tm;
@@ -138,6 +141,10 @@ std::optional<sat::Literal> TheoryModule::propagate() {
 
 std::vector<sat::Literal> TheoryModule::explain(sat::Literal const l) const {
     return pimpl->explain(l);
+}
+
+std::optional<Model::Values> TheoryModule::get_variable_values() const {
+    return pimpl->get_variable_values();
 }
 
 void TheoryModule::collect_statistics(std::vector<Statistic> & out) const {

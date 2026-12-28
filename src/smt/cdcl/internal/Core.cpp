@@ -1,21 +1,56 @@
 #include "Core.hpp"
 
-#include <smt/cdcl/internal/Preprocessor.hpp>
-
+#include <terms/TermVisitor.hpp>
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <utility>
+
 namespace samet::smt::cdcl::internal {
+
+namespace {
+class VariableCollector : public DefaultVisitorConfig {
+public:
+    explicit VariableCollector(TermManager const & tm) : tm(tm) {}
+    void visit(term_t const term) override {
+        if (tm.is_uninterpreted_constant(term)) { variables.push_back(positive_term(term)); }
+    }
+    [[nodiscard]] std::vector<term_t> const & get_variables() const { return variables; }
+private:
+    TermManager const & tm;
+    std::vector<term_t> variables;
+};
+} // namespace
 
 Result Core::check_sat(std::vector<term_t> const & formulae) {
     auto true_literal = boolean_module->new_bool_term(tm.get_true_term());
     boolean_module->assert_clause(sat::Clause{{true_literal}});
-    auto rewritten = preprocessing::Preprocessor(tm).rewrite(formulae).formulae;
+    given_formulae = formulae;
+    auto [rewritten, applied_substitutions] = preprocessing::Preprocessor(tm).rewrite(formulae);
+    substitutions = std::move(applied_substitutions);
     internalizer->internalize(rewritten);
     for (term_t const fla : rewritten) {
         boolean_module->assert_clause(sat::Clause{{boolean_module->get_sat_literal(fla)}});
     }
     return boolean_module->check_sat();
+}
+
+std::optional<Model> Core::get_model(Model::UnknownVariableTreatment const unknown_variable_treatment) const {
+    auto boolean_values = boolean_module->get_variable_values(tm);
+    if (not boolean_values) { return std::nullopt; }
+    auto theory_values = theory_module->get_variable_values();
+    VERIFY(theory_values.has_value());
+    Model::Values values = substitutions;
+    values.merge(*boolean_values);
+    values.merge(*theory_values);
+    VERIFY(boolean_values->empty() and theory_values->empty()); // No variable has two values
+    // Preprocessing can remove variables without replacing them; they can have any value
+    VariableCollector collector(tm);
+    Visitor(tm, collector).visit(given_formulae);
+    for (term_t const var : collector.get_variables()) {
+        values.try_emplace(var, default_value(tm, tm.get_type(var)));
+    }
+    return Model{tm, std::move(values), unknown_variable_treatment};
 }
 
 std::vector<Statistic> Core::statistics() const {
