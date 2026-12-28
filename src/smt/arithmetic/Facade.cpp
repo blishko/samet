@@ -61,6 +61,8 @@ public:
     void new_entry(term_t, Handle);
     [[nodiscard]] bool contains(term_t t) const { return term2handle.contains(t); }
     [[nodiscard]] Handle get_handle_for(term_t) const;
+    [[nodiscard]] auto begin() const { return term2handle.begin(); }
+    [[nodiscard]] auto end() const { return term2handle.end(); }
 private:
     std::unordered_map<term_t, Handle> term2handle;
     std::unordered_map<Handle, term_t> handle2term;
@@ -279,6 +281,7 @@ public:
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     std::optional<sat::Literal> propagate() { return bound_propagator.propagate(); }
     [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal const l) const { return bound_propagator.explain(l); }
+    [[nodiscard]] std::optional<Model::Values> get_variable_values() const;
     void collect_statistics(std::vector<Statistic> & out) const { collect(out, "simplex", simplex.statistics()); }
 private:
     void internalize_inequality(term_t t, sat::Variable v);
@@ -467,6 +470,18 @@ std::optional<sat::Literal> Facade::Impl::decide_polarity(sat::Variable const v)
     return positive_bound->b.is_strict() ? sat::Literal{v, sat::Sign::NEGATIVE} : sat::Literal{v, sat::Sign::POSITIVE};
 }
 
+std::optional<Model::Values> Facade::Impl::get_variable_values() const {
+    auto const simplex_model = simplex.get_model();
+    if (not simplex_model) { return std::nullopt; }
+    Model::Values values;
+    for (auto const & [term, handle] : handle_mapper) {
+        if (not tm.is_uninterpreted_constant(term)) { continue; } // A model needs only the values of variables
+        VERIFY(handle.id() < simplex_model->size());
+        values.emplace(term, tm.mk_rational_constant((*simplex_model)[handle.id()]));
+    }
+    return values;
+}
+
 Facade::Facade(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 Facade::~Facade() = default;
 
@@ -508,6 +523,10 @@ std::optional<sat::Literal> Facade::propagate() {
 
 std::vector<sat::Literal> Facade::explain(sat::Literal const l) const {
     return pimpl->explain(l);
+}
+
+std::optional<Model::Values> Facade::get_variable_values() const {
+    return pimpl->get_variable_values();
 }
 
 void Facade::collect_statistics(std::vector<Statistic> & out) const {

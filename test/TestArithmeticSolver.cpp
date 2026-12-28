@@ -1,5 +1,6 @@
 #include "TestFramework.hpp"
 
+#include <smt/Model.hpp>
 #include <smt/arithmetic/Facade.hpp>
 
 #include <algorithm>
@@ -141,4 +142,39 @@ TEST(SMT_Arithmetic_PropagatesNothingFromAnUndoneBound) {
     atoms.solver.backtrack_to_last_checkpoint();
     // Only literals implied by x < 3 may be propagated, none implied by the undone x >= 5
     expect_propagation(atoms, ~atoms.x_geq_3, {atoms.x_leq_3, atoms.x_leq_4, ~atoms.x_geq_5});
+}
+
+TEST(SMT_Arithmetic_VariableValues) {
+    TermManager tm;
+    Facade solver{tm};
+    auto const b = tm.mk_boolean_uninterpreted_constant();
+    auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const y = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const ite_leq_1 = tm.mk_arithmetic_leq(tm.mk_ite(b, x, y), tm.mk_rational_constant(1));
+    auto const x_leq_minus_1 = tm.mk_arithmetic_leq(x, tm.mk_rational_constant(-1));
+    auto const sum_geq_3 = tm.mk_arithmetic_geq(tm.mk_arithmetic_plus(x, y), tm.mk_rational_constant(3));
+    solver.declare_atom(ite_leq_1, sat::Variable{1});
+    solver.declare_atom(x_leq_minus_1, sat::Variable{2});
+    solver.declare_atom(sum_geq_3, sat::Variable{3});
+    for (auto const v : {1u, 2u, 3u}) { solver.activate_literal(sat::Literal{sat::Variable{v}}); }
+    auto const result = solver.check_satisfiability();
+    auto const values = solver.get_variable_values();
+    ASSERT_EQ(result, smt::Result::SAT);
+    ASSERT_TRUE(values.has_value());
+    ASSERT_EQ(values->size(), 2u); // Only x and y, no value for the ITE or the sum
+    smt::Model model{tm, *values, smt::Model::UnknownVariableTreatment::REJECT};
+    auto const x_leq_minus_1_value = model.evaluate(x_leq_minus_1);
+    auto const sum_geq_3_value = model.evaluate(sum_geq_3);
+    EXPECT_EQ(x_leq_minus_1_value, tm.get_true_term());
+    EXPECT_EQ(sum_geq_3_value, tm.get_true_term());
+}
+
+TEST(SMT_Arithmetic_NoVariableValuesForConflict) {
+    BoundsOnOneVariable atoms;
+    atoms.solver.activate_literal(atoms.x_geq_5);
+    atoms.solver.activate_literal(atoms.x_leq_2);
+    auto const result = atoms.solver.check_satisfiability();
+    auto const values = atoms.solver.get_variable_values();
+    EXPECT_EQ(result, smt::Result::UNSAT);
+    EXPECT_FALSE(values.has_value());
 }

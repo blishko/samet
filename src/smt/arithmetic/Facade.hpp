@@ -2,6 +2,7 @@
 #define SAMET_FACADE_HPP
 
 #include <sat/Types.hpp>
+#include <smt/Model.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
 #include <terms/TermTypes.hpp>
@@ -28,6 +29,8 @@ public:
     std::optional<sat::Literal> propagate();
     /// Returns the reason for a literal that propagate returned; no atom may be declared in between
     [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal l) const;
+    /// Values of the variables that satisfy the activated inequalities; nothing if the current values violate one
+    [[nodiscard]] std::optional<Model::Values> get_variable_values() const;
     void collect_statistics(std::vector<Statistic> &) const;
 private:
     struct Impl;
