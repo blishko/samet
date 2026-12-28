@@ -13,6 +13,10 @@ Each benchmark is classified as:
   solved       sat or unsat, matching the expected status (or no status is known)
   unknown      the solver answered unknown
 
+With --dolmen, the solver also prints models, and dolmen checks them. A wrong model counts as a wrong answer. If
+dolmen cannot check a model, the result stays the same, and the summary lists the benchmark. The CPU time includes
+computing the model, but not dolmen.
+
 Example, run from the repository root:
   scripts/benchmark.py --solver build/src/samet --output results.csv benchmarks/non-incremental/QF_LRA
 
@@ -34,6 +38,8 @@ from collections import Counter
 
 STATUS_PATTERN = re.compile(r"\(set-info\s+:status\s+(sat|unsat|unknown)\s*\)")
 STATISTIC_PATTERN = re.compile(r":([\w-]+)\s+([^\s)]+)")
+DOLMEN_OPTIONS = ["--strict=false", "--check-model=true", "--report-style=minimal", "--warn=-all"]  # As in SMT-COMP
+WRONG_MODEL = "E:bad-model"  # Dolmen's message
 RESULTS = ["solved", "wrong", "unknown", "timeout", "unsupported", "error"]
 
 
@@ -71,7 +77,16 @@ def classify(expected, answer, returncode, stderr, timed_out):
     return "unknown" if answer == "unknown" else "solved"
 
 
-def run_benchmark(solver, path, cpu_limit, memory_limit):
+def check_model(dolmen, path, solver_output):
+    """Returns dolmen's message if the model is wrong or cannot be checked, and nothing if it is valid."""
+    process = subprocess.run([dolmen, *DOLMEN_OPTIONS, path], input=solver_output, capture_output=True, text=True,
+                             errors="replace")
+    if process.returncode == 0:
+        return ""
+    return (process.stderr.strip().splitlines() or [f"dolmen: exit code {process.returncode}"])[-1]
+
+
+def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen):
     """Runs the solver on one benchmark. Must run in a single-threaded process, one benchmark at a time."""
 
     def set_limits():
@@ -80,10 +95,14 @@ def run_benchmark(solver, path, cpu_limit, memory_limit):
         resource.setrlimit(resource.RLIMIT_CPU, (system_limit, system_limit + 1))
         resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
 
+    solver_input, script = path, None
+    if dolmen:
+        solver_input = "/dev/stdin"
+        script = path.read_text(errors="replace").replace("(check-sat)", "(check-sat)(get-model)")
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     try:
-        process = subprocess.run([solver, "--stats", path], capture_output=True, text=True, errors="replace",
-                                 preexec_fn=set_limits, timeout=2 * cpu_limit + 10)
+        process = subprocess.run([solver, "--stats", solver_input], input=script, capture_output=True, text=True,
+                                 errors="replace", preexec_fn=set_limits, timeout=2 * cpu_limit + 10)
         stdout, stderr, returncode = process.stdout, process.stderr, process.returncode
     except subprocess.TimeoutExpired:  # Safety net, e.g., if the solver is blocked
         stdout, stderr, returncode = "", "", None
@@ -98,16 +117,22 @@ def run_benchmark(solver, path, cpu_limit, memory_limit):
             statistics.update(STATISTIC_PATTERN.findall(line))
         elif line.strip():
             details.append(line.strip())
-    answer = stdout.strip()
+    answer = stdout.partition("(")[0].strip()  # Without the model
     expected = expected_status(path)
+    result = classify(expected, answer, returncode, stderr, timed_out)
+    detail = details[-1][:200] if details else ""  # E.g., where a missing implementation is
+    if dolmen and answer == "sat" and result == "solved":
+        detail = check_model(dolmen, path, stdout)
+        if detail == WRONG_MODEL:
+            result = "wrong"
     return {
         "benchmark": str(path),
         "expected": expected,
         "answer": answer,
-        "result": classify(expected, answer, returncode, stderr, timed_out),
+        "result": result,
         "cpu_time": round(cpu_time, 3),
         "exit_code": returncode,
-        "detail": details[-1][:200] if details else "",  # E.g., where a missing implementation is
+        "detail": detail,
         **statistics,
     }
 
@@ -127,6 +152,7 @@ def main():
     parser.add_argument("--cpu-limit", type=int, default=10, help="CPU seconds per benchmark (default: 10)")
     parser.add_argument("--memory-limit", type=int, default=2048, help="MiB per benchmark (default: 2048)")
     parser.add_argument("--jobs", type=int, default=3, help="benchmarks run in parallel (default: 3)")
+    parser.add_argument("--dolmen", type=pathlib.Path, help="the dolmen binary, to check the models of sat answers")
     args = parser.parse_args()
 
     benchmarks = collect_benchmarks(args.benchmarks)
@@ -136,12 +162,14 @@ def main():
     if missing:
         sys.exit(f"{len(missing)} benchmarks are not files, e.g., {missing[0]}")
     solver = args.solver.resolve()
-    if not (solver.is_file() and os.access(solver, os.X_OK)):
-        sys.exit(f"Not an executable file: {args.solver}")
+    dolmen = args.dolmen.resolve() if args.dolmen else None
+    for binary in filter(None, (solver, dolmen)):
+        if not (binary.is_file() and os.access(binary, os.X_OK)):
+            sys.exit(f"Not an executable file: {binary}")
     results = []
     with (open(args.output, "w", newline="") as output,
           concurrent.futures.ProcessPoolExecutor(max_workers=args.jobs) as executor):
-        futures = [executor.submit(run_benchmark, solver, path, args.cpu_limit, args.memory_limit * 1024 * 1024)
+        futures = [executor.submit(run_benchmark, solver, path, args.cpu_limit, args.memory_limit * 1024 * 1024, dolmen)
                    for path in benchmarks]
         for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
             result = future.result()
@@ -152,6 +180,11 @@ def main():
 
     counts = Counter(result["result"] for result in results)
     print(f"{len(results)} benchmarks: " + ", ".join(f"{name} {counts[name]}" for name in RESULTS))
+    if dolmen:
+        unchecked = sorted(f"{result['benchmark']} ({result['detail']})" for result in results
+                           if result["answer"] == "sat" and result["result"] == "solved" and result["detail"])
+        for benchmark in unchecked:
+            print(f"MODEL NOT CHECKED: {benchmark}")
     wrong = sorted(result["benchmark"] for result in results if result["result"] == "wrong")
     for benchmark in wrong:
         print(f"WRONG: {benchmark}")
