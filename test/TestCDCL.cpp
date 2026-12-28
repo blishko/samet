@@ -254,6 +254,7 @@ TEST(SMT_CDCL_ModelSatisfiesGivenFormulas) {
         {tm.mk_arithmetic_gt(x, zero), tm.mk_not(tm.mk_arithmetic_geq(x, one))},
         {tm.mk_not(tm.mk_arithmetic_eq(x, y)), tm.mk_arithmetic_eq(tm.mk_arithmetic_plus(x, y), one)},
         {tm.mk_arithmetic_geq(tm.mk_ite(b, x, y), five), tm.mk_arithmetic_leq(x, one)},
+        {tm.mk_arithmetic_eq(tm.mk_ite(b, x, y), five), tm.mk_arithmetic_leq(x, one)},
         // Preprocessing replaces x and then removes the second formula with y
         {tm.mk_arithmetic_eq(x, five), tm.mk_binary_or(tm.mk_arithmetic_geq(x, one), tm.mk_arithmetic_geq(y, one))},
     };

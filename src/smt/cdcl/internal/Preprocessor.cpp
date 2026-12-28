@@ -127,8 +127,7 @@ ConstantPropagator::substitution_t ConstantPropagator::extract_substitutions(std
             VERIFY(args.size() == 2);
             term_t lhs = args[0];
             term_t rhs = args[1];
-            VERIFY(tm.get_kind(lhs) == Kind::UNINTERPRETED_TERM);
-            if (tm.get_kind(rhs) == Kind::ARITH_CONSTANT) {
+            if (tm.get_kind(lhs) == Kind::UNINTERPRETED_TERM and tm.get_kind(rhs) == Kind::ARITH_CONSTANT) {
                 constant_substitutions.insert({lhs, rhs});
             }
             continue;
