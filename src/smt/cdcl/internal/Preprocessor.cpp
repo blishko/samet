@@ -91,8 +91,9 @@ private:
 class ConstantPropagator {
 public:
     explicit ConstantPropagator(TermManager & tm) : tm{tm} {}
-    void rewrite(std::span<term_t> flas);
-    using substitution_t = std::unordered_map<term_t, term_t>;
+    using substitution_t = Preprocessor::Substitutions;
+    /// Returns the substitutions that it applied
+    substitution_t rewrite(std::span<term_t> flas);
 private:
     substitution_t extract_substitutions(std::span<term_t> flas);
     TermManager & tm;
@@ -157,25 +158,25 @@ private:
     ConstantPropagator::substitution_t substitutions;
 };
 
-void ConstantPropagator::rewrite(std::span<term_t> flas) {
+ConstantPropagator::substitution_t ConstantPropagator::rewrite(std::span<term_t> flas) {
     auto substitutions = extract_substitutions(flas);
     ConstantPropagatorRewritingConfig config{substitutions};
     Rewriter<ConstantPropagatorRewritingConfig> rewriter(tm, config);
     for (term_t & fla : flas) {
         fla = rewriter.rewrite(fla);
     }
-    // TODO: return the substitutions discovered?
+    return substitutions;
 }
 
 } // namespace
 
-std::vector<term_t> Preprocessor::rewrite(std::vector<term_t> formulae) {
-    ConstantPropagator(tm).rewrite(formulae);
+Preprocessor::Result Preprocessor::rewrite(std::vector<term_t> formulae) {
+    auto substitutions = ConstantPropagator(tm).rewrite(formulae);
     auto const ref_counts = ReferenceCounter(tm).run(formulae);
     ArityRewriter rewriter(tm, ref_counts);
     for (auto & fla : formulae) {
         fla = rewriter.rewrite(fla);
     }
-    return formulae;
+    return {.formulae = std::move(formulae), .substitutions = std::move(substitutions)};
 }
 } // namespace samet::smt::preprocessing

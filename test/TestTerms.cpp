@@ -98,7 +98,7 @@ TEST(Terms_Rewriting_NestedConjunctionRewritten) {
     term_t const b = tm.mk_boolean_uninterpreted_constant();
     term_t const c = tm.mk_boolean_uninterpreted_constant();
     term_t const nested = tm.mk_binary_and(tm.mk_binary_and(a, b), c);
-    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested}).formulae;
     ASSERT_EQ(result.size(), 1);
     term_t const v1 = result[0];
     auto triple = std::vector{a,b,c};
@@ -112,7 +112,7 @@ TEST(Terms_Rewriting_NestedDisjunctionRewritten) {
     term_t const b = tm.mk_boolean_uninterpreted_constant();
     term_t const c = tm.mk_boolean_uninterpreted_constant();
     term_t const nested = tm.mk_binary_or(tm.mk_binary_or(a, b), c);
-    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested}).formulae;
     ASSERT_EQ(result.size(), 1);
     term_t const v1 = result[0];
     auto triple = std::vector{a,b,c};
@@ -126,7 +126,7 @@ TEST(Terms_Rewriting_InterleavedJunctionsUnchanged_ConjunctionAtTop) {
     term_t const b = tm.mk_boolean_uninterpreted_constant();
     term_t const c = tm.mk_boolean_uninterpreted_constant();
     term_t const interleaved = tm.mk_binary_and(tm.mk_binary_or(a, b), c);
-    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({interleaved});
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({interleaved}).formulae;
     ASSERT_EQ(result.size(), 1);
     EXPECT_EQ(result[0], interleaved);
 }
@@ -137,7 +137,7 @@ TEST(Terms_Rewriting_InterleavedJunctionsUnchanged_DisjunctionAtTop) {
     term_t const b = tm.mk_boolean_uninterpreted_constant();
     term_t const c = tm.mk_boolean_uninterpreted_constant();
     term_t const interleaved = tm.mk_binary_or(tm.mk_binary_and(a, b), c);
-    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({interleaved});
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({interleaved}).formulae;
     ASSERT_EQ(result.size(), 1);
     EXPECT_EQ(result[0], interleaved);
 }
@@ -149,7 +149,7 @@ TEST(Terms_Rewriting_TwoLevelsOfNestedDisjunctionsRewritten) {
     term_t const c = tm.mk_boolean_uninterpreted_constant();
     term_t const d = tm.mk_boolean_uninterpreted_constant();
     term_t const nested = tm.mk_binary_or(tm.mk_binary_or(tm.mk_binary_or(a, b), c), d);
-    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested});
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({nested}).formulae;
     ASSERT_EQ(result.size(), 1);
     term_t const v1 = result[0];
     auto quadruple = std::vector{a,b,c,d};
@@ -166,8 +166,19 @@ TEST(Terms_Rewriting_ConstantPropagation) {
     term_t const x_is_zero = tm.mk_arithmetic_eq(x, zero);
     term_t const x_is_y = tm.mk_arithmetic_eq(x,y);
     term_t fla = tm.mk_binary_and(x_is_zero, x_is_y);
-    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({fla});
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({fla}).formulae;
     ASSERT_EQ(result.size(), 1);
     term_t const rewritten = result[0];
     EXPECT_NEQ(fla, rewritten);
+}
+
+TEST(Terms_Preprocessor_ReturnsSubstitutions) {
+    TermManager tm;
+    auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const y = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const five = tm.mk_rational_constant(5);
+    auto const result =
+        smt::preprocessing::Preprocessor(tm).rewrite({tm.mk_arithmetic_eq(x, five), tm.mk_arithmetic_geq(y, x)});
+    smt::preprocessing::Preprocessor::Substitutions const expected{{x, five}};
+    EXPECT_TRUE(result.substitutions == expected);
 }
