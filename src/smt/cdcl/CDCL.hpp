@@ -28,7 +28,6 @@ public:
     [[nodiscard]] std::vector<Statistic> statistics() const;
 
 private:
-    TermManager & tm;
     struct Impl;
     std::unique_ptr<Impl> pimpl;
 

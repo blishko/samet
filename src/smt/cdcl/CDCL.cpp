@@ -2,10 +2,6 @@
 
 #include "internal/Core.hpp"
 
-#include <sat/Types.hpp>
-#include <terms/TermVisitor.hpp>
-#include <utils/Todo.hpp>
-
 #include <memory>
 #include <optional>
 
@@ -30,7 +26,7 @@ Result CDCL::Impl::check_sat(std::vector<term_t> const & formulae) {
     return core.check_sat(formulae);
 }
 
-CDCL::CDCL(TermManager & tm) : tm(tm),  pimpl(std::make_unique<Impl>(tm)) {}
+CDCL::CDCL(TermManager & tm) : pimpl(std::make_unique<Impl>(tm)) {}
 
 CDCL::~CDCL() = default;
 
