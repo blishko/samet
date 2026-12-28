@@ -74,10 +74,10 @@ def main():
         counts = Counter(rows[b]["result"] for b in common)
         print(f"  {name:<8} " + ", ".join(f"{result} {counts[result]}" for result in RESULTS))
 
-    wrong = [b for b in common if contradict(new[b]["expected"], new[b]["answer"])]
+    wrong = [b for b in common if new[b]["result"] == "wrong"]
     disagree = [b for b in common if contradict(baseline[b]["answer"], new[b]["answer"])]
     for b in wrong:
-        print(f"WRONG: {b} (expected {new[b]['expected']}, answered {new[b]['answer']})")
+        print(f"WRONG: {b} (expected {new[b]['expected']}, answered {new[b]['answer']}) {new[b]['detail']}")
     for b in disagree:
         print(f"DISAGREE: {b} (baseline {baseline[b]['answer']}, new {new[b]['answer']})")
 
