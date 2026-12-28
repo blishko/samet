@@ -27,6 +27,9 @@ private:
     UnknownVariableTreatment const unknown_variable_treatment;
 };
 
+/// The value given to variables that can have any value
+[[nodiscard]] terms::term_t default_value(terms::TermManager &, terms::type_t);
+
 } // namespace samet::smt
 
 #endif // SAMET_MODEL_HPP

@@ -15,6 +15,7 @@ bool is_value_of_type(TermManager const & tm, term_t const value, type_t const t
     auto const kind = tm.get_kind(value);
     return (kind == Kind::CONSTANT_TERM or kind == Kind::ARITH_CONSTANT) and tm.get_type(value) == type;
 }
+} // namespace
 
 term_t default_value(TermManager & tm, type_t const type) {
     if (type == type_t::bool_type()) {
@@ -25,7 +26,6 @@ term_t default_value(TermManager & tm, type_t const type) {
         TODO;
     }
 }
-} // namespace
 
 Model::Model(TermManager & tm, Values variable_values, UnknownVariableTreatment const unknown_variable_treatment)
     : tm(tm), values(std::move(variable_values)), unknown_variable_treatment(unknown_variable_treatment) {
