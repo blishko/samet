@@ -1,6 +1,8 @@
 #include "TestFramework.hpp"
 
+#include <smt/Model.hpp>
 #include <smt/cdcl/CDCL.hpp>
+#include <smt/cdcl/internal/BooleanModule.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -216,4 +218,23 @@ TEST(SMT_CDCL_LA_ConflictDependsOnChainOfImpliedBounds) {
     formulas.push_back(tm.mk_binary_or(f.p, f.q));
     formulas.push_back(tm.mk_binary_or(f.p, tm.mk_not(f.q)));
     EXPECT_EQ(samet::smt::Result::UNSAT, CDCL(tm).check_sat(formulas));
+}
+
+TEST(SMT_BooleanModule_VariableValues) {
+    TermManager tm;
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const c = tm.mk_boolean_uninterpreted_constant();
+    internal::BooleanModule module;
+    auto const b_literal = module.new_bool_term(b);
+    auto const c_literal = module.new_bool_term(c);
+    auto const or_literal = module.new_bool_term(tm.mk_binary_or(b, c));
+    module.assert_clause(samet::sat::Clause{{~b_literal}});
+    module.assert_clause(samet::sat::Clause{{c_literal}});
+    module.assert_clause(samet::sat::Clause{{or_literal}});
+    auto const result = module.check_sat();
+    auto const values = module.get_variable_values(tm);
+    samet::smt::Model::Values const expected{{b, tm.get_false_term()}, {c, tm.get_true_term()}};
+    ASSERT_EQ(result, samet::smt::Result::SAT);
+    ASSERT_TRUE(values.has_value());
+    EXPECT_TRUE(*values == expected);
 }

@@ -4,10 +4,13 @@
 #include <sat/ExternalPropagator.hpp>
 #include <sat/Types.hpp>
 #include <sat/Solver.hpp>
+#include <smt/Model.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
+#include <terms/TermManager.hpp>
 #include <terms/TermTypes.hpp>
 
+#include <optional>
 #include <vector>
 
 namespace samet::smt::cdcl::internal {
@@ -22,6 +25,8 @@ public:
 
     void set_sat_hook(sat::ExternalPropagator *);
 
+    /// Values of the Boolean variables; nothing unless the last answer was SAT
+    [[nodiscard]] std::optional<Model::Values> get_variable_values(terms::TermManager const &) const;
     void collect_statistics(std::vector<Statistic> &) const;
 private:
     std::unordered_map<terms::term_t, sat::Variable> term_to_sat_var;

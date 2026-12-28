@@ -69,6 +69,18 @@ void BooleanModule::set_sat_hook(sat::ExternalPropagator * hook) {
     solver.connect_external_propagator(hook);
 }
 
+std::optional<Model::Values> BooleanModule::get_variable_values(TermManager const & tm) const {
+    auto const sat_model = solver.get_model();
+    if (not sat_model) { return std::nullopt; }
+    Model::Values values;
+    for (auto const & [term, var] : term_to_sat_var) {
+        if (not tm.is_uninterpreted_constant(term)) { continue; } // A model needs only the values of variables
+        VERIFY(var.index < sat_model->size());
+        values.emplace(term, (*sat_model)[var.index].is_negated() ? tm.get_false_term() : tm.get_true_term());
+    }
+    return values;
+}
+
 void BooleanModule::collect_statistics(std::vector<Statistic> & out) const {
     collect(out, "sat", solver.statistics());
 }
