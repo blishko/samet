@@ -56,8 +56,9 @@ TEST(CLI_InvalidArguments) {
     EXPECT_FALSE(parse({"-stats", "input.smt2"}).has_value()); // A typo must not be taken for the input file
 }
 
-TEST(CLI_UsageListsOptions) {
-    auto const text = usage();
+TEST(CLI_UsageListsProgramAndOptions) {
+    auto const text = usage("program");
+    EXPECT_TRUE(text.contains("program"));
     EXPECT_TRUE(text.contains("--help"));
     EXPECT_TRUE(text.contains("--stats"));
 }

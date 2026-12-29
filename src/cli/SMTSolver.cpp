@@ -12,11 +12,11 @@ int main( int argc, char * argv[] ) {
     std::vector<std::string_view> const args(argv + std::min(argc, 1), argv + argc); // Skip the program name
     auto const options = cli::parse_command_line(args);
     if (not options) {
-        std::cerr << options.error() << '\n' << cli::usage();
+        std::cerr << options.error() << '\n' << cli::usage("samet");
         return 1;
     }
     if (options->show_help) {
-        std::cout << cli::usage();
+        std::cout << cli::usage("samet");
         return 0;
     }
 

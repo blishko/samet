@@ -21,8 +21,8 @@ struct Options {
 /// Returns a description of the problem if the arguments are not valid.
 [[nodiscard]] std::expected<Options, std::string> parse_command_line(std::span<std::string_view const> args);
 
-/// Describes the command line, including all options
-[[nodiscard]] std::string usage();
+/// Describes the command line of the program, including all options
+[[nodiscard]] std::string usage(std::string_view program);
 
 } // namespace samet::cli
 
