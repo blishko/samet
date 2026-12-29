@@ -84,6 +84,7 @@ private:
     TermParser term_parser;
     std::vector<terms::term_t> assertions;
     std::optional<samet::smt::cdcl::CDCL> solver; // Of the last check-sat
+    bool answer_is_current = false; // The assertion stack has not changed since the last check-sat
 };
 
 void Session::execute() {
@@ -126,6 +127,7 @@ void Session::handle_declare_fun() {
     auto arg_types = term_parser.parse_sort_list();
     auto const return_type = term_parser.parse_sort();
     semantic_context.declare_uninterpreted_function(std::move(symbol_name.text), std::move(arg_types), return_type);
+    answer_is_current = false;
 }
 
 void Session::handle_define_fun() {
@@ -137,24 +139,28 @@ void Session::handle_define_fun() {
     terms::term_t const function_body = term_parser.parse_term();
     semantic_context.pop_binding_scope();
     semantic_context.store_defined_fun(symbol_name.text, function_body, std::move(bound_vars), return_type);
+    answer_is_current = false;
 }
 
 void Session::handle_assert() {
     terms::term_t const fla = term_parser.parse_term();
     assertions.push_back(fla);
+    answer_is_current = false;
 }
 
 void Session::handle_check_sat() {
     solver.emplace(term_manager, solver_options);
     auto answer = solver->check_sat(assertions);
+    answer_is_current = true;
     print(answer);
     if (statistics_output) { print_statistics(solver->statistics()); }
 }
 
 void Session::handle_get_model() {
-    auto model = solver ? solver->get_model(samet::smt::Model::UnknownVariableTreatment::USE_DEFAULT) : std::nullopt;
+    auto model = answer_is_current ? solver->get_model(samet::smt::Model::UnknownVariableTreatment::USE_DEFAULT)
+                                   : std::nullopt;
     if (not model) {
-        output << R"((error "get-model is allowed only after check-sat answered sat"))" << std::endl;
+        output << R"((error "get-model is allowed only in sat mode"))" << std::endl;
         return;
     }
     output << "(\n";

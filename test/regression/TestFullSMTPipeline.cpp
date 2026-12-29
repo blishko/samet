@@ -86,12 +86,31 @@ TEST(SMT_LIB_GetModel) {
     EXPECT_EQ(answer, "sat");
 }
 
-TEST(SMT_LIB_GetModel_WithoutSat) {
-    for (std::string const commands : {"", "(assert false)(check-sat)"}) {
+TEST(SMT_LIB_GetModel_NoCurrentModel) {
+    for (std::string const commands : {
+             "",
+             "(assert false)(check-sat)",
+             "(check-sat)(assert false)",
+             "(check-sat)(declare-fun x () Real)",
+             "(check-sat)(define-fun one () Real 1.0)",
+         }) {
         std::istringstream script{"(set-logic QF_LRA)" + commands + "(get-model)"};
         std::ostringstream out;
         Interpreter{}.interpret(script, out);
         EXPECT_TRUE(out.str().contains("error"));
+    }
+}
+
+TEST(SMT_LIB_GetModel_CurrentModel) {
+    for (std::string const commands : {
+             "(check-sat)(set-info :status sat)",
+             "(check-sat)(set-option :verbosity 0)",
+             "(check-sat)(assert p)(get-model)(check-sat)",
+         }) {
+        std::istringstream script{"(set-logic QF_LRA)(declare-fun p () Bool)" + commands + "(get-model)"};
+        std::ostringstream out;
+        Interpreter{}.interpret(script, out);
+        EXPECT_TRUE(out.str().contains("define-fun"));
     }
 }
 
