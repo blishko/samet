@@ -22,13 +22,11 @@ void print_model(std::ostream & output, std::vector<sat::Literal> const & model,
 }
 } // namespace
 
-std::expected<sat::Result, std::string> solve(std::istream & input, std::ostream & output,
-                                              std::ostream * const statistics_output,
-                                              sat::SolverOptions const solver_options) {
+std::expected<sat::Result, std::string> solve(std::istream & input, std::ostream & output, Options const & options) {
     auto const problem = parse(input);
     if (not problem) { return std::unexpected(problem.error()); }
 
-    sat::ExternalSolver solver(solver_options);
+    sat::ExternalSolver solver(options.solver_options);
     auto const result = solver.check(problem->clauses);
     VERIFY(result == sat::Result::SAT or result == sat::Result::UNSAT);
     if (result == sat::Result::SAT) {
@@ -38,10 +36,10 @@ std::expected<sat::Result, std::string> solve(std::istream & input, std::ostream
         output << "s UNSATISFIABLE\n";
     }
     output.flush();
-    if (statistics_output) {
+    if (options.statistics_output) {
         std::vector<samet::smt::Statistic> statistics;
         samet::smt::collect(statistics, "sat", solver.statistics());
-        samet::smt::print_statistics(*statistics_output, statistics);
+        samet::smt::print_statistics(*options.statistics_output, statistics);
     }
     return result;
 }

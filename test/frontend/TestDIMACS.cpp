@@ -44,7 +44,7 @@ Answer solve_text(std::string const & text) {
     std::istringstream input{text};
     std::ostringstream output;
     std::ostringstream statistics;
-    auto result = solve(input, output, &statistics, {.validate_model = true});
+    auto result = solve(input, output, {.statistics_output = &statistics, .solver_options = {.validate_model = true}});
     return {.result = std::move(result), .output = output.str(), .statistics = statistics.str()};
 }
 
