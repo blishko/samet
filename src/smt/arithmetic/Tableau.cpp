@@ -7,7 +7,7 @@
 namespace samet::smt::arithmetic {
 
 namespace {
-inline auto as_id(Tableau::Handle const v) { return v.id(); }
+inline auto as_id(Handle const v) { return v.id(); }
 inline auto as_id(Tableau::NonbasicVar const v) { return as_id(v.value()); }
 inline auto as_id(Tableau::BasicVar const v) { return as_id(v.value()); }
 } // namespace
@@ -29,7 +29,7 @@ Tableau::Column::const_iterator_t Tableau::Column::find(RowId const row) const {
     return std::find(rows.begin(), rows.end(), row);
 }
 
-Tableau::Handle Tableau::new_var() {
+Handle Tableau::new_var() {
     assert(var_types.size() == cols.size() and var_types.size() == rows.size());
     auto const handle = Handle{static_cast<Handle::id_t>(var_types.size())};
     var_types.push_back(VarType::NONE);
@@ -38,14 +38,14 @@ Tableau::Handle Tableau::new_var() {
     return handle;
 }
 
-Tableau::Handle Tableau::declare_var() {
+Handle Tableau::declare_var() {
     auto const handle = new_var();
     set_as_nonbasic(handle);
     cols[as_id(handle)] = std::make_unique<Column>();
     return handle;
 }
 
-Tableau::Handle Tableau::declare_polynomial(std::unique_ptr<row_t> poly) {
+Handle Tableau::declare_polynomial(std::unique_ptr<row_t> poly) {
     VERIFY(poly and std::ranges::all_of(*poly, [this](Handle const v) { return is_known(v); }, &row_t::Term::var));
     auto const handle = new_var();
     set_as_quasibasic(handle);

@@ -12,7 +12,6 @@ namespace samet::smt::arithmetic {
 class Tableau {
     enum class VarType : char { NONE, BASIC, NONBASIC, QUASIBASIC };
 public:
-    using Handle = Handle;
     template<auto VarType>
     class TableauVar {
     public:
