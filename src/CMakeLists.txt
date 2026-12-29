@@ -2,6 +2,8 @@ add_library(libsamet)
 target_sources(libsamet
     PRIVATE
         cli/CommandLine.cpp
+        frontend/dimacs/Driver.cpp
+        frontend/dimacs/Parser.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
         frontend/smt/SemanticContext.cpp
@@ -40,3 +42,6 @@ target_include_directories(libsamet PUBLIC "${PROJECT_SOURCE_DIR}/src")
 
 add_executable(samet cli/SMTSolver.cpp)
 target_link_libraries(samet libsamet)
+
+add_executable(samet-sat cli/SATSolver.cpp)
+target_link_libraries(samet-sat libsamet)

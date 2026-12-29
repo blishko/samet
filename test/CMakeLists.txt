@@ -9,6 +9,7 @@ add_executable(test_runner main.cpp
         TestSATSolver.cpp
         TestSimplex.cpp
         TestTerms.cpp
+        frontend/TestDIMACS.cpp
         frontend/TestSMTLIBLexer.cpp
         frontend/TestSMTLIBParser.cpp
         frontend/TestSMTTermParser.cpp
