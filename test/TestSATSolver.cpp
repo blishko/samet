@@ -298,10 +298,9 @@ TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
     solver.connect_external_propagator(&propagator);
     auto const res = solver.check(from_dimacs({{1,2,0}}));
     ASSERT_EQ(res, Result::UNSAT);
-    // The clauses alone are satisfiable, so only clauses from the propagator, which are in conflict with the model
-    // found so far, can make the problem unsatisfiable
+    // The clauses alone are satisfiable, so only clauses from the propagator, which reject the models found so far,
+    // can make the problem unsatisfiable
     EXPECT_TRUE(solver.statistics().external_clauses > 0);
-    EXPECT_TRUE(solver.statistics().conflicts > 0);
 }
 
 namespace {

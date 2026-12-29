@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace samet::sat::internal {
 
@@ -38,6 +40,7 @@ public:
     [[nodiscard]] bool is_true(Literal lit) const { return assignment.is_true(lit); }
     [[nodiscard]] dec_lev_t current_decision_level() const { return trail.current_decision_level(); }
     [[nodiscard]] dec_lev_t decision_level(Variable v) const { return implication_graph.decision_level(v); }
+    [[nodiscard]] bool is_true_at_level_0(Literal lit) const { return is_true(lit) and decision_level(lit.var()) == 0; }
     [[nodiscard]] implication_graph::Reason reason(Variable v) const { return implication_graph.reason(v); }
     [[nodiscard]] Clause const & get_clause(clauses::ClauseRef clause_ref) const { return clause_allocator.get(clause_ref); }
     /// Asks the external propagator for the reason of a literal it propagated
@@ -73,6 +76,9 @@ private:
     Result process_conflict(Conflict);
     void backtrack(dec_lev_t);
 
+    /// Returns the sorted literals without the repeated ones and those false at level 0,
+    /// or nothing if the clause is a tautology or true at level 0
+    [[nodiscard]] std::optional<std::vector<Literal>> simplify(std::span<Literal const> clause) const;
     clauses::ClauseRef allocate_clause(Clause);
     void attach_clause(clauses::ClauseRef, clauses::ClauseTag);
     void detach_clause(clauses::ClauseRef);

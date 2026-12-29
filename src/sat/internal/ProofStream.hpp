@@ -36,7 +36,7 @@ public:
     /// Derive a clause from the antecedents added since the last derived clause
     void derive_learnt(clauses::ClauseRef);
     void derive_unit(Literal);
-    /// Derives a clause from the one of the last step, by removing repeated literals and literals false at level 0.
+    /// Derives a clause from the one of the last step, by removing repeated literals and all literals false at level 0.
     /// Adds no step if nothing was removed, but an empty clause is always derived.
     void derive_simplified(clauses::ClauseRef simplified, std::span<Literal const> given);
 

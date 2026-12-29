@@ -59,10 +59,7 @@ void ProofStream::derive_simplified(clauses::ClauseRef const simplified, std::sp
     if (not is_active()) { return; }
     auto const & clause = context.get_clause(simplified);
     if (clause.size() < given.size() or clause.is_empty()) {
-        antecedents.push_back(last_step());
-        for (Literal const l : given) {
-            if (not std::ranges::contains(clause, l)) { units.push_back(unit_steps.get((~l).index())); }
-        }
+        resolve_with(last_step(), given);
         derive(clause);
     }
     clause_steps.set(simplified.offset, last_step());
@@ -83,8 +80,7 @@ step_t ProofStream::new_step(std::span<Literal const> const clause) {
 void ProofStream::resolve_with(step_t const step, std::span<Literal const> const clause) {
     antecedents.push_back(step);
     for (Literal const l : clause) {
-        bool const is_false_at_level_0 = context.decision_level(l.var()) == 0 and context.is_true(~l);
-        if (is_false_at_level_0) { units.push_back(unit_steps.get((~l).index())); }
+        if (context.is_true_at_level_0(~l)) { units.push_back(unit_steps.get((~l).index())); }
     }
 }
 

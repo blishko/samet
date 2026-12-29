@@ -20,19 +20,6 @@
 
 namespace samet::sat::internal {
 
-namespace {
-/// Returns the literals sorted and without duplicates, or nothing if the clause is a tautology
-std::optional<std::vector<Literal>> normalize(Clause clause) {
-    auto literals = std::move(clause).as_vector_of_literals();
-    std::sort(literals.begin(), literals.end());
-    literals.erase(std::unique(literals.begin(), literals.end()), literals.end());
-    if (std::ranges::adjacent_find(literals, [](Literal l1, Literal l2) { return l1 == ~l2; }) != literals.end()) {
-        return std::nullopt;
-    }
-    return literals;
-}
-} // namespace
-
 Context::Context() : conflict_analysis(*this, proof), propagation_queue(trail), external_propagator_proxy(this), proof(*this) {}
 
 void Context::connect_external_propagator(ExternalPropagator * p) {
@@ -206,47 +193,39 @@ Context::NextAction Context::process_external_clause(ExternalClause clause) {
     VERIFY(not clause.literals.empty());
     ++stats.external_clauses;
     proof.add_lemma(clause.literals);
-    auto normalized = normalize(Clause{clause.literals});
-    if (not normalized) { return NextAction::DECIDE; } // Ignore a tautology
-    auto & literals = normalized.value();
+    auto literals = simplify(clause.literals);
+    if (not literals) { return NextAction::DECIDE; }
     auto const level_of = [this](Literal const lit) { return implication_graph.decision_level(lit.var()); };
-    if (std::ranges::any_of(literals, [&](Literal const l) { return assignment.is_true(l) and level_of(l) == 0; })) {
-        return NextAction::DECIDE; // Ignore a clause satisfied at level 0
-    }
     // Watch the two literals that become false last: those that are not false, then false ones from the highest level
     auto const watch_priority = [&](Literal const l) {
         return assignment.is_false(l) ? level_of(l) : std::numeric_limits<dec_lev_t>::max();
     };
-    std::ranges::partial_sort(literals, std::ranges::next(literals.begin(), 2, literals.end()), std::ranges::greater{},
-                              watch_priority);
-    Literal const first = literals[0];
-    std::optional<Literal> const second = literals.size() > 1 ? std::optional{literals[1]} : std::nullopt;
-    auto const ref = allocate_clause(Clause{std::move(literals)});
+    std::ranges::partial_sort(*literals, std::ranges::next(literals->begin(), 2, literals->end()),
+                              std::ranges::greater{}, watch_priority);
+    auto const ref = allocate_clause(Clause{std::move(*literals)});
     proof.derive_simplified(ref, clause.literals);
+
+    Clause const & simplified = clause_allocator.get(ref);
+    if (simplified.is_empty()) { return NextAction::UNSAT; }
+    Literal const first = simplified[0];
+    std::optional<Literal> const second = simplified.size() > 1 ? std::optional{simplified[1]} : std::nullopt;
     if (second) {
         attach_clause(ref, clause.forgettable ? clauses::ClauseTag::LEARNT : clauses::ClauseTag::ORIGINAL);
         if (not assignment.is_false(*second) or assignment.is_true(first)) { return NextAction::DECIDE; }
     }
-    // The clause became unit or false at the level of its second literal, or at level 0 if it has only one literal
+    // The clause became unit or false at the level of its second literal; with only one literal, it is unit at level 0
     dec_lev_t const level = second ? level_of(*second) : 0;
     if (assignment.is_false(first) and level_of(first) > level) {
         // This conflict skips analysis, which could only shorten the clause: bump the variables it would see
-        std::vector<Variable> involved;
-        for (Literal const lit : clause_allocator.get(ref)) {
-            if (level_of(lit) > 0) { involved.push_back(lit.var()); }
-        }
+        auto const involved = simplified | std::views::transform(&Literal::var) | std::ranges::to<std::vector>();
         decision_heuristic.on_conflict(involved);
     }
     if (level < current_decision_level()) { backtrack(level); }
     if (assignment.is_false(first)) {
-        switch (process_conflict(Conflict{ref})) {
-            case Result::UNSAT:
-                return NextAction::UNSAT;
-            case Result::UNKNOWN:
-                return NextAction::PROPAGATE;
-            default:
-                SHOULD_BE_UNREACHABLE;
-        }
+        // Both watched literals are false above level 0, so the learnt clause is not empty
+        auto const res = process_conflict(Conflict{ref});
+        VERIFY(res == Result::UNKNOWN);
+        return NextAction::PROPAGATE;
     }
     auto const reason = second ? implication_graph::Reason::from_clause(ref) : implication_graph::Reason::from_unit_clause();
     process_assigned_literal(first, reason);
@@ -318,15 +297,9 @@ Result Context::add_original_clause(Clause const & clause) {
         add_var(lit.var());
     }
     proof.add_input(clause);
-    auto normalized = normalize(clause);
-    // Ignore tautological clauses
-    if (not normalized) { return Result::UNKNOWN; }
-    auto & literals = normalized.value();
-    // Ignore satisfied clauses
-    if (std::ranges::any_of(literals, [this](Literal l) { return assignment.is_true(l); })) { return Result::UNKNOWN; }
-    // Remove falsified literals
-    std::erase_if(literals, [this](Literal l) { return assignment.is_false(l); });
-    auto const ref = allocate_clause(Clause{std::move(literals)});
+    auto literals = simplify(clause);
+    if (not literals) { return Result::UNKNOWN; }
+    auto const ref = allocate_clause(Clause{std::move(*literals)});
     proof.derive_simplified(ref, clause);
 
     Clause const & simplified = clause_allocator.get(ref);
@@ -339,6 +312,17 @@ Result Context::add_original_clause(Clause const & clause) {
         attach_clause(ref, clauses::ClauseTag::ORIGINAL);
     }
     return Result::UNKNOWN;
+}
+
+std::optional<std::vector<Literal>> Context::simplify(std::span<Literal const> const clause) const {
+    if (std::ranges::any_of(clause, [this](Literal const l) { return is_true_at_level_0(l); })) { return std::nullopt; }
+    std::vector<Literal> literals(clause.begin(), clause.end());
+    std::erase_if(literals, [this](Literal const l) { return is_true_at_level_0(~l); });
+    std::ranges::sort(literals);
+    literals.erase(std::unique(literals.begin(), literals.end()), literals.end());
+    bool const is_tautology =
+        std::ranges::adjacent_find(literals, [](Literal l1, Literal l2) { return l1 == ~l2; }) != literals.end();
+    return is_tautology ? std::nullopt : std::optional{std::move(literals)};
 }
 
 clauses::ClauseRef Context::allocate_clause(Clause clause) {
