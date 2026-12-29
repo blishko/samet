@@ -2,6 +2,8 @@
 #define SAMET_STATISTICS_HPP
 
 #include <cstdint>
+#include <iosfwd>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -22,6 +24,9 @@ void collect(std::vector<Statistic> & out, std::string_view const component, TSt
         out.push_back({.component = component, .name = name, .value = value});
     });
 }
+
+/// Prints the statistics on one line, in the format of the response to (get-info :all-statistics)
+void print_statistics(std::ostream & output, std::span<Statistic const> statistics);
 
 } // namespace samet::smt
 

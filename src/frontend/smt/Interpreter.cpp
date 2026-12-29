@@ -18,9 +18,7 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
-#include <span>
 #include <string>
-#include <string_view>
 
 namespace samet::frontend::smt {
 
@@ -72,7 +70,6 @@ private:
     std::vector<TypedSymbol> parse_typed_var_list();
 
     void print(samet::smt::Result) const;
-    void print_statistics(std::span<samet::smt::Statistic const>) const;
 
     std::istream & input;
     std::ostream & output;
@@ -153,7 +150,7 @@ void Session::handle_check_sat() {
     auto answer = solver->check_sat(assertions);
     answer_is_current = true;
     print(answer);
-    if (statistics_output) { print_statistics(solver->statistics()); }
+    if (statistics_output) { samet::smt::print_statistics(*statistics_output, solver->statistics()); }
 }
 
 void Session::handle_get_model() {
@@ -237,19 +234,6 @@ void Session::print(samet::smt::Result result) const {
         std::unreachable();
     }();
     output << answer_string << std::endl;
-}
-
-// Uses the format of the response to (get-info :all-statistics)
-void Session::print_statistics(std::span<samet::smt::Statistic const> const statistics) const {
-    VERIFY(statistics_output);
-    std::ostream & out = *statistics_output;
-    out << '(';
-    std::string_view separator;
-    for (auto const & [component, name, value] : statistics) {
-        out << separator << ':' << component << '-' << name << ' ' << value;
-        separator = " ";
-    }
-    out << ')' << std::endl;
 }
 
 std::vector<TypedSymbol> Session::parse_typed_var_list() {

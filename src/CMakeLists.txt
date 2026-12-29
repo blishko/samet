@@ -17,6 +17,7 @@ target_sources(libsamet
         sat/internal/Context.cpp
         sat/internal/ExternalPropagatorProxy.cpp
         smt/Model.cpp
+        smt/Statistics.cpp
         smt/arithmetic/Delta.cpp
         smt/arithmetic/Facade.cpp
         smt/arithmetic/Simplex.cpp
