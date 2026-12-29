@@ -237,7 +237,7 @@ Context::NextAction Context::process_external_clause(ExternalClause clause) {
                 SHOULD_BE_UNREACHABLE;
         }
     }
-    auto const reason = level == 0 ? implication_graph::Reason::from_unit_clause() : implication_graph::Reason::from_clause(ref);
+    auto const reason = second ? implication_graph::Reason::from_clause(ref) : implication_graph::Reason::from_unit_clause();
     process_assigned_literal(first, reason);
     return NextAction::PROPAGATE;
 }
