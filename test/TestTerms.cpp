@@ -172,6 +172,57 @@ TEST(Terms_Rewriting_ConstantPropagation) {
     EXPECT_NEQ(fla, rewritten);
 }
 
+TEST(Terms_Rewriting_SubtermWithBothSigns) {
+    TermManager tm;
+    auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const y = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const five = tm.mk_rational_constant(5);
+    auto const a = tm.mk_boolean_uninterpreted_constant();
+    auto const b = tm.mk_boolean_uninterpreted_constant();
+    auto const formula_with = [&](term_t const atom) {
+        return tm.mk_binary_and(tm.mk_binary_or(atom, a), tm.mk_binary_or(opposite_term(atom), b));
+    };
+    auto const x_is_five = tm.mk_arithmetic_eq(x, five);
+    auto const formula = formula_with(tm.mk_arithmetic_geq(y, x));
+    auto const result = smt::preprocessing::Preprocessor(tm).rewrite({x_is_five, formula}).formulae;
+    ASSERT_EQ(result.size(), 2);
+    EXPECT_EQ(result[1], formula_with(tm.mk_arithmetic_geq(y, five)));
+}
+
+TEST(Terms_Rewriting_TermSharedByFormulae) {
+    TermManager tm;
+    auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const y = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const five = tm.mk_rational_constant(5);
+    auto const a = tm.mk_boolean_uninterpreted_constant();
+    auto const x_is_five = tm.mk_arithmetic_eq(x, five);
+    auto const shared = tm.mk_arithmetic_geq(y, x);
+    auto const result = smt::preprocessing::Preprocessor(tm)
+                            .rewrite({x_is_five, tm.mk_binary_or(shared, a), shared, opposite_term(shared)})
+                            .formulae;
+    auto const expected = tm.mk_arithmetic_geq(y, five);
+    ASSERT_EQ(result.size(), 4);
+    EXPECT_EQ(result[1], tm.mk_binary_or(expected, a));
+    EXPECT_EQ(result[2], expected);
+    EXPECT_EQ(result[3], opposite_term(expected));
+}
+
+TEST(Terms_Rewriting_DisjunctionCollapsesToNegatedTerm) {
+    TermManager tm;
+    auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
+    auto const five = tm.mk_rational_constant(5);
+    auto const six = tm.mk_rational_constant(6);
+    auto const a = tm.mk_boolean_uninterpreted_constant();
+    auto const x_is_five = tm.mk_arithmetic_eq(x, five);
+    // The first disjunct is false for x = 5
+    auto const disjunction = tm.mk_binary_or(tm.mk_arithmetic_geq(x, six), opposite_term(a));
+    auto const result =
+        smt::preprocessing::Preprocessor(tm).rewrite({x_is_five, disjunction, opposite_term(disjunction)}).formulae;
+    ASSERT_EQ(result.size(), 3);
+    EXPECT_EQ(result[1], opposite_term(a));
+    EXPECT_EQ(result[2], a);
+}
+
 TEST(Terms_Preprocessor_ReturnsSubstitutions) {
     TermManager tm;
     auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
