@@ -73,6 +73,9 @@ private:
     NextAction check_external_clauses();
     NextAction process_external_clause(ExternalClause);
 
+    /// Simplifies and stores a clause. If it is unit or false, backtracks to the level where it became so,
+    /// and assigns its literal or processes the conflict. Does not propagate.
+    NextAction add_clause(std::span<Literal const>, clauses::ClauseTag);
     Result process_conflict(Conflict);
     void backtrack(dec_lev_t);
 

@@ -193,7 +193,11 @@ Context::NextAction Context::process_external_clause(ExternalClause clause) {
     VERIFY(not clause.literals.empty());
     ++stats.external_clauses;
     proof.add_lemma(clause.literals);
-    auto literals = simplify(clause.literals);
+    return add_clause(clause.literals, clause.forgettable ? clauses::ClauseTag::LEARNT : clauses::ClauseTag::ORIGINAL);
+}
+
+Context::NextAction Context::add_clause(std::span<Literal const> const clause, clauses::ClauseTag const tag) {
+    auto literals = simplify(clause);
     if (not literals) { return NextAction::DECIDE; }
     auto const level_of = [this](Literal const lit) { return implication_graph.decision_level(lit.var()); };
     // Watch the two literals that become false last: those that are not false, then false ones from the highest level
@@ -203,14 +207,14 @@ Context::NextAction Context::process_external_clause(ExternalClause clause) {
     std::ranges::partial_sort(*literals, std::ranges::next(literals->begin(), 2, literals->end()),
                               std::ranges::greater{}, watch_priority);
     auto const ref = allocate_clause(Clause{std::move(*literals)});
-    proof.derive_simplified(ref, clause.literals);
+    proof.derive_simplified(ref, clause);
 
     Clause const & simplified = clause_allocator.get(ref);
     if (simplified.is_empty()) { return NextAction::UNSAT; }
     Literal const first = simplified[0];
     std::optional<Literal> const second = simplified.size() > 1 ? std::optional{simplified[1]} : std::nullopt;
     if (second) {
-        attach_clause(ref, clause.forgettable ? clauses::ClauseTag::LEARNT : clauses::ClauseTag::ORIGINAL);
+        attach_clause(ref, tag);
         if (not assignment.is_false(*second) or assignment.is_true(first)) { return NextAction::DECIDE; }
     }
     // The clause became unit or false at the level of its second literal; with only one literal, it is unit at level 0
@@ -297,21 +301,7 @@ Result Context::add_original_clause(Clause const & clause) {
         add_var(lit.var());
     }
     proof.add_input(clause);
-    auto literals = simplify(clause);
-    if (not literals) { return Result::UNKNOWN; }
-    auto const ref = allocate_clause(Clause{std::move(*literals)});
-    proof.derive_simplified(ref, clause);
-
-    Clause const & simplified = clause_allocator.get(ref);
-    if (simplified.is_empty()) {
-        return Result::UNSAT;
-    }
-    if (simplified.size() == 1) {
-        process_assigned_literal(simplified[0], implication_graph::Reason::from_unit_clause());
-    } else {
-        attach_clause(ref, clauses::ClauseTag::ORIGINAL);
-    }
-    return Result::UNKNOWN;
+    return add_clause(clause, clauses::ClauseTag::ORIGINAL) == NextAction::UNSAT ? Result::UNSAT : Result::UNKNOWN;
 }
 
 std::optional<std::vector<Literal>> Context::simplify(std::span<Literal const> const clause) const {
