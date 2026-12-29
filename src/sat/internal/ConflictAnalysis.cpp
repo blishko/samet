@@ -1,6 +1,7 @@
 #include "ConflictAnalysis.hpp"
 
 #include "Context.hpp"
+#include "ProofStream.hpp"
 
 #include <utils/Macros.hpp>
 
@@ -14,6 +15,7 @@ ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
     VERIFY(learnt_clause.empty() and current_level_count == 0);
     analyzed.clear();
     assert(std::all_of(var_flags.begin(), var_flags.end(), [](auto flag) { return flag == Flag::NOT_SEEN; }));
+    proof.resolve_with(conflict.conflict_clause);
     for (Literal literal : context.get_clause(conflict.conflict_clause)) {
         process_literal(literal);
     }
@@ -41,10 +43,13 @@ ConflictAnalysisResult ConflictAnalysis::analyze_conflict(Conflict conflict) {
                 };
                 auto const reason = context.reason(lit.var());
                 if (reason.general_clause()) {
+                    proof.resolve_with(reason.general_clause_reason());
                     process_reason(context.get_clause(reason.general_clause_reason()));
                 } else {
                     VERIFY(reason.external());
-                    process_reason(context.external_reason(lit));
+                    Clause const external_reason = context.external_reason(lit);
+                    proof.resolve_with_lemma(external_reason);
+                    process_reason(external_reason);
                 }
             }
         }

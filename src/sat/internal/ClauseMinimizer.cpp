@@ -1,6 +1,7 @@
 #include "ClauseMinimizer.hpp"
 
 #include "Context.hpp"
+#include "ProofStream.hpp"
 
 #include <algorithm>
 #include <ranges>
@@ -11,10 +12,30 @@ void ClauseMinimizer::minimize(std::vector<Literal> & clause) {
     implied.ensure_domain_size(context.var_count());
     implied.clear();
     for (Literal const l : clause) { implied.insert(l.var().index); }
-    auto const redundant = std::ranges::remove_if(clause | std::views::drop(1), [this](Literal const l) {
-        return has_implied_reason(l.var());
+    auto const redundant = std::ranges::stable_partition(clause | std::views::drop(1), [this](Literal const l) {
+        return not has_implied_reason(l.var());
     });
+    if (proof.is_active() and not redundant.empty()) { resolve_away(redundant, {clause.begin(), redundant.begin()}); }
     clause.erase(redundant.begin(), redundant.end());
+}
+
+void ClauseMinimizer::resolve_away(std::span<Literal const> const redundant, std::span<Literal const> const rest) {
+    kept.ensure_domain_size(context.var_count());
+    kept.clear();
+    for (Literal const l : rest) { kept.insert(l.var().index); }
+    to_resolve.ensure_domain_size(context.var_count());
+    to_resolve.clear();
+    for (Literal const l : redundant) { to_resolve.insert(l.var().index); }
+    // The reason of a literal depends only on literals before it on the trail, so the latest must be resolved away first
+    for (Literal const lit : context.current_trail() | std::views::reverse) {
+        if (context.decision_level(lit.var()) == 0) { break; }
+        if (not to_resolve.contains(lit.var().index)) { continue; }
+        auto const reason = context.reason(lit.var()).general_clause_reason();
+        proof.resolve_with(reason);
+        for (Literal const l : context.get_clause(reason)) {
+            if (not kept.contains(l.var().index)) { to_resolve.insert(l.var().index); }
+        }
+    }
 }
 
 bool ClauseMinimizer::has_implied_reason(Variable const v, unsigned const depth) {

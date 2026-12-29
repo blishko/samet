@@ -2,6 +2,7 @@
 
 #include <sat/Solver.hpp>
 #include <sat/ExternalPropagator.hpp>
+#include <sat/ProofListener.hpp>
 #include <utils/StrongTypes.hpp>
 
 #include <algorithm>
@@ -9,20 +10,107 @@
 #include <cstddef>
 #include <cstdlib>
 #include <deque>
+#include <format>
 #include <functional>
 #include <iterator>
 #include <optional>
 #include <random>
 #include <ranges>
+#include <set>
 #include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 using namespace samet::sat;
 
-Result solve(std::vector<Clause> const & clauses, ExternalPropagator * propagator = nullptr) {
+namespace {
+/// Checks each step of a proof from the clauses alone, by resolution, and keeps the first error
+class ProofChecker : public ProofListener {
+public:
+    /// The last clause of the theory can change during the proof
+    ProofChecker(std::vector<Clause> const & input, std::vector<Literal> const & last_theory_clause)
+        : input(input), last_theory_clause(last_theory_clause) {}
+
+    void notify_input(step_t const step, std::span<Literal const> const clause) override {
+        add_step(step, clause);
+        require(input_count < input.size() and std::ranges::equal(clause, input[input_count]),
+                "is not the next clause of the input");
+        ++input_count;
+    }
+    void notify_lemma(step_t const step, std::span<Literal const> const clause) override {
+        add_step(step, clause);
+        require(std::ranges::equal(clause, last_theory_clause), "is not the last clause of the theory");
+    }
+    void notify_derived(step_t const step, std::span<Literal const> const clause,
+                        std::span<step_t const> const antecedents) override {
+        add_step(step, clause);
+        require(not antecedents.empty(), "has no antecedents");
+        std::optional<Literals> resolvent;
+        for (step_t const antecedent : antecedents) {
+            require(antecedent < step and clauses.contains(antecedent), "has an antecedent that is not known");
+            resolvent = resolvent ? resolve(std::move(*resolvent), clauses[antecedent]) : clauses[antecedent];
+        }
+        require(resolvent == clauses[step], "does not follow from its antecedents");
+        refuted = clause.empty();
+    }
+    void notify_deleted(step_t const step, std::span<Literal const> const clause) override {
+        require(clauses.contains(step) and clauses[step] == Literals(clause.begin(), clause.end()),
+                std::format("is followed by a wrong deletion of step {}", step));
+        clauses.erase(step);
+    }
+
+    /// Returns the first error in the whole proof, or nothing
+    [[nodiscard]] std::optional<std::string> finish(Result const answer) {
+        require(refuted or input_count == input.size(), "is the last, but the input has more clauses");
+        require(refuted == (answer == Result::UNSAT), "is the last, but does not fit the answer");
+        return error;
+    }
+
+private:
+    using Literals = std::set<Literal>;
+
+    void add_step(step_t const step, std::span<Literal const> const clause) {
+        ++step_count;
+        require(step == step_count - 1, std::format("has the number {}", step));
+        refuted = false;
+        clauses[step] = Literals(clause.begin(), clause.end());
+    }
+    [[nodiscard]] Literals resolve(Literals clause, Literals const & other) {
+        auto const is_pivot = [&](Literal const lit) { return clause.contains(~lit); };
+        require(std::ranges::count_if(other, is_pivot) == 1, "has a resolution without exactly one pivot");
+        if (error) { return clause; }
+        Literal const pivot = *std::ranges::find_if(other, is_pivot);
+        clause.erase(~pivot);
+        std::ranges::copy_if(other, std::inserter(clause, clause.end()), [&](Literal const lit) { return lit != pivot; });
+        return clause;
+    }
+    void require(bool const condition, std::string_view const message) {
+        if (not condition and not error) { error = std::format("step {} {}", step_count - 1, message); }
+    }
+
+    std::vector<Clause> const & input;
+    std::vector<Literal> const & last_theory_clause;
+    std::unordered_map<step_t, Literals> clauses; // Without the deleted ones
+    step_t step_count = 0;
+    std::size_t input_count = 0;
+    bool refuted = false; // Whether the last step is a derived empty clause
+    std::optional<std::string> error;
+};
+} // namespace
+
+/// Also checks the model or the proof. The last argument is the clause that the propagator returned last.
+Result solve(std::vector<Clause> const & clauses, ExternalPropagator * propagator = nullptr,
+             std::vector<Literal> const & last_theory_clause = {}) {
     ExternalSolver solver{{.validate_model = true}};
+    ProofChecker checker{clauses, last_theory_clause};
+    solver.connect_proof_listener(checker);
     solver.connect_external_propagator(propagator);
-    return solver.check(clauses);
+    auto const res = solver.check(clauses);
+    if (auto const error = checker.finish(res)) { throw TestFailure("Wrong proof: " + *error); }
+    return res;
 }
 
 // struct Pigeons : samet::StrongType<std::size_t, Pigeons> {};
@@ -245,6 +333,8 @@ public:
         : implications(std::move(implications)), decisions(std::move(decisions)), lemmas(std::move(lemmas)) {}
 
     bool propagates_false_conclusions = false;
+    bool changes_reasons = false; // Whether a literal can get another reason when the solver asks again
+    std::vector<Literal> last_clause; // The clause that it returned last
 
     void notify_assignment(std::vector<Literal> const & lits) override {
         trail.insert(trail.end(), lits.begin(), lits.end());
@@ -271,9 +361,10 @@ public:
         // Only premises assigned before the propagated literal explain it.
         // The trail is the part of the solver's trail the theory has been told about, so it may not contain the literal yet.
         std::span const before_propagated{trail.begin(), std::ranges::find(trail, propagated)};
+        if (changes_reasons) { std::ranges::rotate(implications, implications.begin() + 1); }
         for (auto const & implication : implications) {
             if (implication.conclusion == propagated and all_in(implication.premises, before_propagated)) {
-                return implication.as_clause(); // The propagated literal does not have to come first
+                return last_clause = implication.as_clause(); // The propagated literal does not have to come first
             }
         }
         throw ExternalPropagatorError("Asked for the reason of a literal the theory did not propagate");
@@ -302,13 +393,14 @@ public:
         if (not violated.empty()) {
             auto clause = std::move(violated.back());
             violated.pop_back();
+            last_clause = clause.literals;
             return clause;
         }
         auto const lemma = triggered_lemma();
         if (lemma == lemmas.end()) { throw ExternalPropagatorError("Unexpected call to cb_add_external_clause"); }
-        auto clause = std::move(lemma->clause);
+        last_clause = std::move(lemma->clause);
         lemmas.erase(lemma);
-        return {.literals = std::move(clause)};
+        return {.literals = last_clause};
     }
 
 private:
@@ -337,8 +429,8 @@ std::vector<Literal> dimacs_literals(std::vector<int> const & lits) {
     return res;
 }
 
-Result solve_with_theory(ExternalPropagator & theory, std::vector<std::vector<int>> const & dimacs_clauses) {
-    return solve(from_dimacs(dimacs_clauses), &theory);
+Result solve_with_theory(ImplicationTheory & theory, std::vector<std::vector<int>> const & dimacs_clauses) {
+    return solve(from_dimacs(dimacs_clauses), &theory, theory.last_clause);
 }
 
 TEST(SAT_ExternalPropagator_PropagationLeadsToConflict) {
@@ -469,8 +561,113 @@ TEST(SAT_LearntClause_LongImplicationChain) {
     ASSERT_EQ(solve_with_theory(theory, clauses), Result::SAT);
 }
 
+// In the following tests, solve() checks the proof
+
+TEST(SAT_Proof_ConflictWhileAddingInput) {
+    auto const res = solve(from_dimacs({{1, 0}, {-1, 0}, {2, 3, 0}}));
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_EmptyInputClause) {
+    auto const res = solve(from_dimacs({{1, 2, 0}, {0}, {3, 0}}));
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_ShortenedInputClause) {
+    // 1 is known when the clause (-1 or 2 or 3) is added
+    auto const res = solve(from_dimacs({{1, 0}, {-1, 2, 3, 0}, {-2, 3, 0}, {2, -3, 0}, {-2, -3, 0}}));
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_RepeatedLiteralsInInput) {
+    auto const res = solve(from_dimacs({{1, 1, 0}, {-1, 2, 2, 3, 0}, {2, -3, 2, 0}, {-2, 3, 3, 0}, {-2, -3, -2, 0}}));
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_Tautology) {
+    auto const res = solve(from_dimacs({{1, -1, 2, 0}, {1, 2, 0}, {1, -2, 0}, {-1, 2, 0}, {-1, -2, 0}}));
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_UnitLemma) {
+    // The theory makes the solver decide 3 and then sends the lemma -1, while the clauses force 1
+    ImplicationTheory theory({}, dimacs_literals({3}), {{dimacs_literals({3}), dimacs_literals({-1})}});
+    auto const res = solve_with_theory(theory, {{1, 2, 0}, {1, -2, 0}, {3, 4, 0}});
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_RepeatedLiteralsInLemma) {
+    // The clauses force -1. The lemma becomes a unit clause only without the repeated literal.
+    ImplicationTheory theory({}, {}, {{{}, dimacs_literals({1, 1})}});
+    auto const res = solve_with_theory(theory, {{-1, 3, 0}, {-1, -3, 0}});
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_PropagationFromTheoryWithoutDecisions) {
+    // 1 forces 2 and then 3 by the theory, before the solver makes a decision
+    ImplicationTheory theory({{dimacs_literals({1}), dimacs_literal(2)}, {dimacs_literals({1, 2}), dimacs_literal(3)}});
+    auto const res = solve_with_theory(theory, {{1, 0}, {-2, -3, 4, 0}, {-3, -4, 0}});
+    ASSERT_EQ(res, Result::UNSAT);
+}
+
+TEST(SAT_Proof_TheoryChangesReason) {
+    // The solver decides 2 and then 1, which forces 5 and 6. The theory then propagates 3, which leads to a conflict.
+    // 3 has two reasons, and they lead to different learnt clauses: only one of them contains -2.
+    std::vector<ImplicationTheory::Implication> const implications{{dimacs_literals({2, 6}), dimacs_literal(3)},
+                                                                   {dimacs_literals({1}), dimacs_literal(3)}};
+    ImplicationTheory theory(implications, dimacs_literals({2, 1}));
+    theory.changes_reasons = true;
+    auto const res = solve_with_theory(theory, {{-1, 5, 0}, {-1, 6, 0}, {-3, -5, 4, 0}, {-3, -5, -4, 0}});
+    ASSERT_EQ(res, Result::SAT);
+}
+
+TEST(SAT_Proof_DeletedClause) {
+    // The solver deletes the first clause, because it is satisfied without decisions. solve() checks only the deletions
+    // that are reported, not that there are any.
+    struct DeletionListener : public ProofListener {
+        void notify_deleted(step_t, std::span<Literal const>) override { is_notified = true; }
+        bool is_notified = false;
+    };
+    DeletionListener listener;
+    ExternalSolver solver;
+    solver.connect_proof_listener(listener);
+    auto const res = solver.check(from_dimacs({{1, 2, 0}, {2, 3, 0}, {1, 0}}));
+    ASSERT_EQ(res, Result::SAT);
+    ASSERT_TRUE(listener.is_notified);
+}
+
+TEST(SAT_Proof_DoesNotChangeSearch) {
+    // Only the theory knows every third clause with two literals. For the proof, the solver asks it for more reasons.
+    std::vector<Clause> clauses;
+    std::vector<ImplicationTheory::Implication> implications;
+    std::size_t short_clauses = 0;
+    for (auto const & clause : PigeonHoleProblem{Pigeons{7}, Holes{6}}.generate()) {
+        if (clause.size() == 2 and ++short_clauses % 3 == 0) {
+            implications.push_back({{~clause[0]}, clause[1]});
+        } else {
+            clauses.push_back(clause);
+        }
+    }
+    auto const statistics = [&](std::span<ProofListener * const> const listeners) {
+        ImplicationTheory theory(implications);
+        theory.propagates_false_conclusions = true;
+        ExternalSolver solver;
+        solver.connect_external_propagator(&theory);
+        for (auto * const listener : listeners) { solver.connect_proof_listener(*listener); }
+        solver.check(clauses);
+        return solver.statistics();
+    };
+    ProofListener listener;
+    ProofListener * const listeners[] = {&listener, &listener};
+    auto const without_listeners = statistics({});
+    auto const with_listeners = statistics(listeners);
+    ASSERT_TRUE(without_listeners.conflicts > 0 and without_listeners.external_propagations > 0);
+    ASSERT_TRUE(with_listeners == without_listeners);
+}
+
 TEST(SAT_RandomFormulas) {
-    // Random clauses, and random implications and lemmas that only the theory knows, compared with brute force
+    // Random clauses, and random implications and lemmas that only the theory knows, compared with brute force.
+    // solve_with_theory also checks the models and the proofs.
     int const var_count = 10;
     std::mt19937 rng{1};
     auto const random_below = [&](int const n) { return std::uniform_int_distribution{0, n - 1}(rng); };

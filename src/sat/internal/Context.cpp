@@ -33,7 +33,7 @@ std::optional<std::vector<Literal>> normalize(Clause clause) {
 }
 } // namespace
 
-Context::Context() : conflict_analysis(*this), propagation_queue(trail), external_propagator_proxy(this) {}
+Context::Context() : conflict_analysis(*this, proof), propagation_queue(trail), external_propagator_proxy(this), proof(*this) {}
 
 void Context::connect_external_propagator(ExternalPropagator * p) {
     external_propagator_proxy.set_external_propagator(p);
@@ -148,6 +148,15 @@ void Context::process_assigned_literal(Literal const lit, implication_graph::Rea
     assignment.set(lit);
     implication_graph.literal_assigned_event(lit, reason, trail.current_decision_level());
     trail.push(lit);
+    // At level 0, every true literal needs the step of its unit clause; a unit clause as the reason has one already
+    if (proof.is_active() and current_decision_level() == 0 and not reason.unit_clause()) {
+        if (reason.external()) {
+            proof.resolve_with_lemma(external_reason(lit));
+        } else {
+            proof.resolve_with(reason.general_clause_reason());
+        }
+        proof.derive_unit(lit);
+    }
 }
 
 Context::NextAction Context::check_external_info() {
@@ -196,7 +205,8 @@ Clause Context::external_reason(Literal const lit) const {
 Context::NextAction Context::process_external_clause(ExternalClause clause) {
     VERIFY(not clause.literals.empty());
     ++stats.external_clauses;
-    auto normalized = normalize(Clause{std::move(clause.literals)});
+    proof.add_lemma(clause.literals);
+    auto normalized = normalize(Clause{clause.literals});
     if (not normalized) { return NextAction::DECIDE; } // Ignore a tautology
     auto & literals = normalized.value();
     auto const level_of = [this](Literal const lit) { return implication_graph.decision_level(lit.var()); };
@@ -212,6 +222,7 @@ Context::NextAction Context::process_external_clause(ExternalClause clause) {
     Literal const first = literals[0];
     std::optional<Literal> const second = literals.size() > 1 ? std::optional{literals[1]} : std::nullopt;
     auto const ref = allocate_clause(Clause{std::move(literals)});
+    proof.derive_simplified(ref, clause.literals);
     if (second) {
         attach_clause(ref, clause.forgettable ? clauses::ClauseTag::LEARNT : clauses::ClauseTag::ORIGINAL);
         if (not assignment.is_false(*second) or assignment.is_true(first)) { return NextAction::DECIDE; }
@@ -265,23 +276,24 @@ Result Context::process_conflict(Conflict conflict) {
     auto [backtrack_level, learnt_clause] = conflict_analysis.analyze_conflict(conflict);
     decision_heuristic.on_conflict(conflict_analysis.analyzed_variables());
     stats.learnt_literals += learnt_clause.size();
+    auto const ref = allocate_clause(std::move(learnt_clause));
+    proof.derive_learnt(ref);
 
-    if (learnt_clause.is_empty()) {
+    Clause const & learnt = clause_allocator.get(ref);
+    if (learnt.is_empty()) {
         VERIFY(backtrack_level == 0);
         VERIFY(trail.current_decision_level() == 0);
         return Result::UNSAT;
     }
     backtrack(backtrack_level);
 
-    Literal const assigned_lit = learnt_clause[0];
-    VERIFY(not assignment.has_value(assigned_lit));
-    implication_graph::Reason const reason = [&]() {
-        if (learnt_clause.size() == 1) { return implication_graph::Reason::from_unit_clause(); }
-        clauses::ClauseRef const cref = allocate_clause(std::move(learnt_clause));
-        attach_clause(cref, clauses::ClauseTag::LEARNT);
-        return implication_graph::Reason::from_clause(cref);
-    }();
-    process_assigned_literal(assigned_lit, reason);
+    VERIFY(not assignment.has_value(learnt[0]));
+    if (learnt.size() == 1) {
+        process_assigned_literal(learnt[0], implication_graph::Reason::from_unit_clause());
+    } else {
+        attach_clause(ref, clauses::ClauseTag::LEARNT);
+        process_assigned_literal(learnt[0], implication_graph::Reason::from_clause(ref));
+    }
     return Result::UNKNOWN;
 }
 
@@ -300,12 +312,13 @@ void Context::backtrack(dec_lev_t const level) {
     // TODO: We don't need to drop the information in implication graph!?
 }
 
-Result Context::add_original_clause(Clause clause) {
+Result Context::add_original_clause(Clause const & clause) {
     VERIFY(current_decision_level() == 0);
     for (Literal lit : clause) {
         add_var(lit.var());
     }
-    auto normalized = normalize(std::move(clause));
+    proof.add_input(clause);
+    auto normalized = normalize(clause);
     // Ignore tautological clauses
     if (not normalized) { return Result::UNKNOWN; }
     auto & literals = normalized.value();
@@ -313,14 +326,17 @@ Result Context::add_original_clause(Clause clause) {
     if (std::ranges::any_of(literals, [this](Literal l) { return assignment.is_true(l); })) { return Result::UNKNOWN; }
     // Remove falsified literals
     std::erase_if(literals, [this](Literal l) { return assignment.is_false(l); });
+    auto const ref = allocate_clause(Clause{std::move(literals)});
+    proof.derive_simplified(ref, clause);
 
-    if (literals.empty()) {
+    Clause const & simplified = clause_allocator.get(ref);
+    if (simplified.is_empty()) {
         return Result::UNSAT;
     }
-    if (literals.size() == 1) {
-        process_assigned_literal(literals[0], implication_graph::Reason::from_unit_clause());
+    if (simplified.size() == 1) {
+        process_assigned_literal(simplified[0], implication_graph::Reason::from_unit_clause());
     } else {
-        attach_clause(allocate_clause(Clause{std::move(literals)}), clauses::ClauseTag::ORIGINAL);
+        attach_clause(ref, clauses::ClauseTag::ORIGINAL);
     }
     return Result::UNKNOWN;
 }
@@ -363,7 +379,10 @@ void Context::remove_satisfied_clauses() {
     };
     clause_database.delete_clauses([&](clauses::ClauseRef const cref) {
         bool const should_delete = is_satisfied(cref);
-        if (should_delete) { detach_clause(cref); }
+        if (should_delete) {
+            detach_clause(cref);
+            proof.on_delete(cref);
+        }
         return should_delete;
     });
 }

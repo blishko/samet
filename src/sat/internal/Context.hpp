@@ -8,10 +8,12 @@
 #include "DecisionHeuristic.hpp"
 #include "ExternalPropagatorProxy.hpp"
 #include "ImplicationGraph.hpp"
+#include "ProofStream.hpp"
 #include "Trail.hpp"
 #include "Watchlists.hpp"
 
 #include <sat/ExternalPropagator.hpp>
+#include <sat/ProofListener.hpp>
 #include <sat/Solver.hpp>
 #include <utils/Macros.hpp>
 
@@ -25,8 +27,9 @@ class Context {
 public:
     Context();
     Result check();
-    Result add_original_clause(Clause c);
+    Result add_original_clause(Clause const &);
     void connect_external_propagator(ExternalPropagator *);
+    void connect_proof_listener(ProofListener & listener) { proof.connect(listener); }
 
     /// helper methods
 
@@ -89,6 +92,7 @@ private:
     Trail trail;
     PropagationQueue propagation_queue;
     ExternalPropagatorProxy external_propagator_proxy;
+    ProofStream proof;
     ExternalSolver::Statistics stats;
 };
 } // namespace samet::sat::internal

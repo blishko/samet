@@ -12,6 +12,7 @@
 namespace samet::sat::internal {
 
 class Context;
+class ProofStream;
 
 struct ConflictAnalysisResult {
     dec_lev_t backtrack_level = 0u;
@@ -24,7 +25,8 @@ struct Conflict {
 
 class ConflictAnalysis {
 public:
-    explicit ConflictAnalysis(Context const & context) : context(context), minimizer(context) {}
+    ConflictAnalysis(Context const & context, ProofStream & proof)
+        : context(context), proof(proof), minimizer(context, proof) {}
     ConflictAnalysisResult analyze_conflict(Conflict);
     void new_var();
     /// The variables above level 0 of the conflict and of the reasons resolved in the last analysis
@@ -36,6 +38,7 @@ private:
     enum struct Flag : char { NOT_SEEN, SEEN };
 
     Context const & context;
+    ProofStream & proof;
     std::vector<Flag> var_flags;
     std::size_t current_level_count = 0;
     std::vector<Literal> learnt_clause;

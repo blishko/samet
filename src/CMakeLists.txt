@@ -18,6 +18,7 @@ target_sources(libsamet
         sat/internal/ConflictAnalysis.cpp
         sat/internal/Context.cpp
         sat/internal/ExternalPropagatorProxy.cpp
+        sat/internal/ProofStream.cpp
         smt/Model.cpp
         smt/Statistics.cpp
         smt/arithmetic/Delta.cpp

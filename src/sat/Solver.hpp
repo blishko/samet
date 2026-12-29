@@ -3,6 +3,7 @@
 
 #include "Types.hpp"
 #include "ExternalPropagator.hpp"
+#include "ProofListener.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -34,6 +35,7 @@ public:
             f("external-clauses", external_clauses);
             f("external-propagations", external_propagations);
         }
+        bool operator==(Statistics const &) const = default;
     };
 
     explicit ExternalSolver(SolverOptions = {});
@@ -43,6 +45,8 @@ public:
     /// The true literal of each variable, in the order of the variables; nothing unless the last answer was SAT
     [[nodiscard]] std::optional<std::vector<Literal>> get_model() const;
     void connect_external_propagator(ExternalPropagator *);
+    /// Adds a listener to the proof. Precondition: the solver has no clauses yet.
+    void connect_proof_listener(ProofListener &);
     [[nodiscard]] Statistics const & statistics() const;
 private:
     struct Impl;

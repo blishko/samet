@@ -30,6 +30,7 @@ public:
     Result check(std::vector<Clause> const & clauses);
     [[nodiscard]] std::optional<std::vector<Literal>> get_model() const;
     void connect_external_propagator(ExternalPropagator *);
+    void connect_proof_listener(ProofListener & listener) { context.connect_proof_listener(listener); }
     [[nodiscard]] Statistics const & statistics() const { return context.statistics(); }
 private:
     SolverOptions options;
@@ -78,6 +79,10 @@ std::optional<std::vector<Literal>> ExternalSolver::get_model() const {
 
 void ExternalSolver::connect_external_propagator(ExternalPropagator * p) {
     return pimpl->connect_external_propagator(p);
+}
+
+void ExternalSolver::connect_proof_listener(ProofListener & listener) {
+    pimpl->connect_proof_listener(listener);
 }
 
 ExternalSolver::Statistics const & ExternalSolver::statistics() const {
