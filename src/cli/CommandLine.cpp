@@ -6,48 +6,64 @@
 #include <fstream>
 #include <iostream>
 #include <ranges>
+#include <variant>
 #include <vector>
 
 namespace samet::cli {
 
 namespace {
-struct Flag {
+using Flag = bool Options::*;
+using File = std::optional<std::string> Options::*; // The option has a value, the name of the file
+
+struct Option {
     std::string_view name;
     std::string_view description;
-    bool Options::* target;
+    std::variant<Flag, File> target;
+
+    [[nodiscard]] std::string usage() const {
+        return std::format("{}{}", name, std::holds_alternative<File>(target) ? " <file>" : "");
+    }
 };
 
-// To add a flag, add a field to Options and a row here
-constexpr std::array flags{
-    Flag{"--help", "Print this message and exit", &Options::show_help},
-    Flag{"--stats", "Print statistics to stderr after each answer", &Options::print_statistics},
-    Flag{"--validate-models", "Check that the model satisfies the input before answering", &Options::validate_models},
+// To add an option, add a field to Options and a row here
+constexpr std::array option_table{
+    Option{"--help", "Print this message and exit", &Options::show_help},
+    Option{"--proof", "Write the proof to a file in the LRAT format (only samet-sat)", &Options::proof_file},
+    Option{"--stats", "Print statistics to stderr after each answer", &Options::print_statistics},
+    Option{"--validate-models", "Check that the model satisfies the input before answering", &Options::validate_models},
 };
 } // namespace
 
 std::expected<Options, std::string> parse_command_line(std::span<std::string_view const> const args) {
     Options options;
-    for (std::string_view const arg : args) {
-        if (arg.starts_with('-')) {
-            auto const it = std::ranges::find(flags, arg, &Flag::name);
-            if (it == flags.end()) { return std::unexpected(std::format("Unknown option '{}'", arg)); }
-            options.*(it->target) = true;
+    for (auto arg = args.begin(); arg != args.end(); ++arg) {
+        if (arg->starts_with('-')) {
+            auto const option = std::ranges::find(option_table, *arg, &Option::name);
+            if (option == option_table.end()) { return std::unexpected(std::format("Unknown option '{}'", *arg)); }
+            if (auto const * const flag = std::get_if<Flag>(&option->target)) {
+                options.**flag = true;
+            } else {
+                if (++arg == args.end() or arg->starts_with('-')) {
+                    return std::unexpected(std::format("Missing file after option '{}'", option->name));
+                }
+                options.*std::get<File>(option->target) = *arg;
+            }
             continue;
         }
         if (options.input_file) { return std::unexpected("Expected exactly one input file"); }
-        options.input_file = arg;
+        options.input_file = *arg;
     }
     if (not options.input_file and not options.show_help) { return std::unexpected("Missing input file"); }
     return options;
 }
 
 std::string usage(std::string_view const program) {
-    auto const name_width = std::ranges::max(flags | std::views::transform([](Flag const & flag) {
-        return flag.name.size();
+    auto const width = std::ranges::max(option_table | std::views::transform([](Option const & option) {
+        return option.usage().size();
     }));
     std::string text = std::format("Usage: {} [options] <file>\nOptions:\n", program);
-    for (Flag const & flag : flags) {
-        text += std::format("  {:<{}}  {}\n", flag.name, name_width, flag.description);
+    for (Option const & option : option_table) {
+        text += std::format("  {:<{}}  {}\n", option.usage(), width, option.description);
     }
     return text;
 }
