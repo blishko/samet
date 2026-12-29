@@ -8,9 +8,9 @@
 #include <cstdlib>
 #include <expected>
 #include <iterator>
-#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace samet;
@@ -26,17 +26,6 @@ std::expected<Problem, std::string> parse_text(std::string const & text) {
     return parse(input);
 }
 
-/// The literals of each clause, or nothing if the text is not valid
-std::optional<std::vector<std::vector<sat::Literal>>> parse_clauses(std::string const & text) {
-    auto const problem = parse_text(text);
-    if (not problem) { return std::nullopt; }
-    std::vector<std::vector<sat::Literal>> clauses;
-    for (auto const & clause : problem->clauses) {
-        clauses.emplace_back(clause.begin(), clause.end());
-    }
-    return clauses;
-}
-
 /// Returns those of the texts that the parser accepts
 std::vector<std::string> accepted(std::vector<std::string> const & texts) {
     std::vector<std::string> result;
@@ -46,7 +35,7 @@ std::vector<std::string> accepted(std::vector<std::string> const & texts) {
 }
 
 struct Answer {
-    std::optional<sat::Result> result; // Absent if the text is not valid
+    std::expected<sat::Result, std::string> result;
     std::string output;
     std::string statistics;
 };
@@ -55,10 +44,8 @@ Answer solve_text(std::string const & text) {
     std::istringstream input{text};
     std::ostringstream output;
     std::ostringstream statistics;
-    auto const result = solve(input, output, &statistics, {.validate_model = true});
-    return {.result = result ? std::optional{*result} : std::nullopt,
-            .output = output.str(),
-            .statistics = statistics.str()};
+    auto result = solve(input, output, &statistics, {.validate_model = true});
+    return {.result = std::move(result), .output = output.str(), .statistics = statistics.str()};
 }
 
 /// The numbers in the lines that start with "v"
@@ -78,22 +65,20 @@ std::vector<int> printed_model(std::string const & output) {
 
 TEST(DIMACS_Parser_Literals) {
     auto const problem = parse_text("p cnf 4 2\n1 -2 0\n-3 0\n");
-    auto const clauses = parse_clauses("p cnf 4 2\n1 -2 0\n-3 0\n");
-    ASSERT_TRUE(problem.has_value());
-    EXPECT_EQ(problem->variable_count, 4u);
-    std::vector<std::vector<sat::Literal>> const expected{{positive(0), ~positive(1)}, {~positive(2)}};
-    EXPECT_TRUE(clauses == expected);
+    Problem const expected{.variable_count = 4,
+                           .clauses = {sat::Clause{{positive(0), ~positive(1)}}, sat::Clause{{~positive(2)}}}};
+    EXPECT_TRUE(problem == expected);
 }
 
 TEST(DIMACS_Parser_LayoutDoesNotMatter) {
-    auto const expected = parse_clauses("p cnf 3 3\n1 -2 0\n0\n3 0\n");
-    auto const comments = parse_clauses("c first\nc\np cnf 3 3\nc p cnf 1 1\n1\nc inside a clause 0\n-2 0\n0\n3 0\nc last");
-    auto const one_line = parse_clauses("p cnf 3 3\n1 -2 0 0 3 0");
-    auto const many_lines = parse_clauses("p cnf 3 3\n1\n-2\n\n0 0\n3\n0\n");
-    auto const whitespace = parse_clauses("  p  cnf\t3 3 \r\n 1\t-2   0 \r\n0\r\n\r\n3 0\r\n");
-    auto const satlib_end = parse_clauses("p cnf 3 3\n1 -2 0\n0\n3 0\n%\n0\n\n");
+    auto const expected = parse_text("p cnf 3 3\n1 -2 0\n0\n3 0\n");
+    auto const comments = parse_text("c first\nc\np cnf 3 3\nc p cnf 1 1\n1\nc inside a clause 0\n-2 0\n0\n3 0\nc last");
+    auto const one_line = parse_text("p cnf 3 3\n1 -2 0 0 3 0");
+    auto const many_lines = parse_text("p cnf 3 3\n1\n-2\n\n0 0\n3\n0\n");
+    auto const whitespace = parse_text("  p  cnf\t3 3 \r\n 1\t-2   0 \r\n0\r\n\r\n3 0\r\n");
+    auto const satlib_end = parse_text("p cnf 3 3\n1 -2 0\n0\n3 0\n%\n0\n\n");
     ASSERT_TRUE(expected.has_value());
-    EXPECT_EQ(expected->size(), 3u);
+    EXPECT_EQ(expected->clauses.size(), 3u);
     EXPECT_TRUE(comments == expected);
     EXPECT_TRUE(one_line == expected);
     EXPECT_TRUE(many_lines == expected);
@@ -131,20 +116,18 @@ TEST(DIMACS_Parser_InvalidClauses) {
         "p cnf 2 1\n1 2\n%\n0\n",
         "p cnf 2 2\n1 2 0\n",
         "p cnf 2 1\n1 0\n2 0\n",
+        "p cnf 1 1\n4294967297 0\n", // Must not wrap to 1
+        "p cnf 2147483647 1\n-2147483648 0\n",
+        "p cnf 1 1\n100000000000000000000000000000 0\n",
     });
     EXPECT_TRUE(wrongly_accepted.empty());
 }
 
-TEST(DIMACS_Parser_LargeNumbers) {
-    auto const largest = parse_clauses("p cnf 2147483647 1\n2147483647 -2147483647 0\n");
-    auto const smallest_integer = parse_text("p cnf 2147483647 1\n-2147483648 0\n");
-    auto const wraps_to_one = parse_text("p cnf 1 1\n4294967297 0\n");
-    auto const longer_than_any_integer = parse_text("p cnf 1 1\n100000000000000000000000000000 0\n");
-    std::vector<std::vector<sat::Literal>> const expected{{positive(2147483646), ~positive(2147483646)}};
-    EXPECT_TRUE(largest == expected);
-    EXPECT_FALSE(smallest_integer.has_value());
-    EXPECT_FALSE(wraps_to_one.has_value());
-    EXPECT_FALSE(longer_than_any_integer.has_value());
+TEST(DIMACS_Parser_LargestVariable) {
+    auto const problem = parse_text("p cnf 2147483647 1\n2147483647 -2147483647 0\n");
+    Problem const expected{.variable_count = 2147483647,
+                           .clauses = {sat::Clause{{positive(2147483646), ~positive(2147483646)}}}};
+    EXPECT_TRUE(problem == expected);
 }
 
 TEST(DIMACS_Parser_ErrorHasLineNumber) {

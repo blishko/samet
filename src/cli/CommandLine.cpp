@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <fstream>
+#include <iostream>
 #include <ranges>
+#include <vector>
 
 namespace samet::cli {
 
@@ -47,6 +50,27 @@ std::string usage(std::string_view const program) {
         text += std::format("  {:<{}}  {}\n", flag.name, name_width, flag.description);
     }
     return text;
+}
+
+int run(std::string_view const program, int const argc, char * argv[], Solve const & solve) {
+    std::vector<std::string_view> const args(argv + std::min(argc, 1), argv + argc); // Skip the program name
+    auto const options = parse_command_line(args);
+    if (not options) {
+        std::cerr << options.error() << '\n' << usage(program);
+        return 1;
+    }
+    if (options->show_help) {
+        std::cout << usage(program);
+        return 0;
+    }
+    std::ifstream input(*options->input_file);
+    if (not input.is_open()) {
+        std::cerr << std::format("Cannot open file '{}'\n", *options->input_file);
+        return 1;
+    }
+    auto const exit_code = solve(*options, input);
+    if (not exit_code) { std::cerr << exit_code.error() << '\n'; }
+    return exit_code.value_or(1);
 }
 
 } // namespace samet::cli

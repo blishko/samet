@@ -13,6 +13,8 @@ namespace samet::frontend::dimacs {
 struct Problem {
     sat::index_t variable_count; // As declared in the header; some variables may occur in no clause
     std::vector<sat::Clause> clauses;
+
+    bool operator==(Problem const &) const = default;
 };
 
 /// Parses a problem in the DIMACS CNF format. The DIMACS variable n becomes the variable with index n - 1.

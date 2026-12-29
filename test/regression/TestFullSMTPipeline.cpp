@@ -2,8 +2,6 @@
 
 #include <frontend/smt/Interpreter.hpp>
 
-#include <filesystem>
-#include <fstream>
 #include <string>
 #include <sstream>
 
@@ -162,19 +160,6 @@ TEST(SMT_LIB_OperatorsWithMoreArguments) {
     EXPECT_TRUE(are_equivalent("(xor a b c)", "(xor (xor a b) c)"));
     EXPECT_TRUE(are_equivalent("(- x y z)", "(- (- x y) z)"));
     EXPECT_TRUE(are_equivalent("(/ x 2.0 4.0)", "(/ (/ x 2.0) 4.0)"));
-}
-
-TEST(SMT_LIB_InterpretFile_MissingFile) {
-    auto const result = Interpreter{}.interpret_file("no/such/directory/input.smt2");
-    EXPECT_FALSE(result.has_value());
-}
-
-TEST(SMT_LIB_InterpretFile_ExistingFile) {
-    auto const path = std::filesystem::temp_directory_path() / "samet_test_interpret_file.smt2";
-    std::ofstream(path) << "(exit)\n";
-    auto const result = Interpreter{}.interpret_file(path.string());
-    std::filesystem::remove(path);
-    EXPECT_TRUE(result.has_value());
 }
 
 TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {

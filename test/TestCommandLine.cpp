@@ -2,6 +2,9 @@
 
 #include <cli/CommandLine.hpp>
 
+#include <array>
+#include <istream>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -61,4 +64,17 @@ TEST(CLI_UsageListsProgramAndOptions) {
     EXPECT_TRUE(text.contains("program"));
     EXPECT_TRUE(text.contains("--help"));
     EXPECT_TRUE(text.contains("--stats"));
+}
+
+TEST(CLI_MissingFileIsAnError) {
+    std::string program = "program";
+    std::string file = "no/such/directory/input";
+    std::array args{program.data(), file.data()};
+    bool is_called = false;
+    int const exit_code = run(program, args.size(), args.data(), [&](Options const &, std::istream &) {
+        is_called = true;
+        return 0;
+    });
+    EXPECT_EQ(exit_code, 1);
+    EXPECT_FALSE(is_called);
 }

@@ -16,11 +16,6 @@ namespace samet::frontend::dimacs {
                                                             std::ostream * statistics_output = nullptr,
                                                             sat::SolverOptions solver_options = {});
 
-/// Solves the problem in the file and prints the answer to the standard output
-[[nodiscard]] std::expected<sat::Result, std::string> solve_file(std::string const & file_name,
-                                                                 std::ostream * statistics_output = nullptr,
-                                                                 sat::SolverOptions solver_options = {});
-
 } // namespace samet::frontend::dimacs
 
 #endif // SAMET_DIMACS_DRIVER_HPP

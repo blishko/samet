@@ -3,9 +3,7 @@
 
 #include <smt/cdcl/CDCL.hpp>
 
-#include <expected>
 #include <iosfwd>
-#include <string>
 
 namespace samet::frontend::smt {
 class Interpreter {
@@ -16,8 +14,6 @@ public:
                          samet::smt::cdcl::SolverOptions const solver_options = {})
         : statistics_output(statistics_output), solver_options(solver_options) {}
 
-    /// Returns a description of the problem if the file cannot be opened
-    [[nodiscard]] std::expected<void, std::string> interpret_file(std::string const & file_name);
     void interpret(std::istream & input, std::ostream & output);
 private:
     std::ostream * statistics_output;

@@ -65,6 +65,8 @@ public:
     [[nodiscard]] auto begin() const { return literals.begin(); }
     [[nodiscard]] auto end() const { return literals.end(); }
 
+    bool operator==(Clause const & other) const = default;
+
     std::vector<Literal> as_vector_of_literals() && { return std::move(literals); }
 private:
     std::vector<Literal> literals;

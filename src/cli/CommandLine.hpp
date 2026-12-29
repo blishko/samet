@@ -2,6 +2,8 @@
 #define SAMET_COMMANDLINE_HPP
 
 #include <expected>
+#include <functional>
+#include <iosfwd>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,6 +25,12 @@ struct Options {
 
 /// Describes the command line of the program, including all options
 [[nodiscard]] std::string usage(std::string_view program);
+
+/// Solves the input and returns the exit code, or a description of the problem if the input is not valid
+using Solve = std::function<std::expected<int, std::string>(Options const &, std::istream &)>;
+
+/// The main function of a program: runs `solve` on the input file and returns the exit code; it is 1 after an error
+int run(std::string_view program, int argc, char * argv[], Solve const & solve);
 
 } // namespace samet::cli
 
