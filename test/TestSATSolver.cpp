@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <deque>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <random>
@@ -216,7 +217,7 @@ TEST(SAT_ExternalPropagator_ForbidPositiveSolutions) {
 }
 
 namespace {
-/// A theory of implications between literals. It propagates the conclusion of each implication whose premise is true,
+/// A theory of implications between literals. It propagates the conclusion of each implication whose premises are true,
 /// explains the propagated literals, and rejects models that violate an implication.
 /// It can also make the solver decide the given literals first, and send each lemma once: when its trigger is true,
 /// or when a model violates it. It can propagate conclusions that are false, too, and then relies on propagation alone:
@@ -224,8 +225,15 @@ namespace {
 class ImplicationTheory : public ExternalPropagator {
 public:
     struct Implication {
-        Literal premise;
+        std::vector<Literal> premises;
         Literal conclusion;
+
+        [[nodiscard]] std::vector<Literal> as_clause() const {
+            std::vector<Literal> clause;
+            std::ranges::transform(premises, std::back_inserter(clause), [](Literal const lit) { return ~lit; });
+            clause.push_back(conclusion);
+            return clause;
+        }
     };
     struct Lemma {
         std::vector<Literal> trigger;
@@ -253,31 +261,31 @@ public:
         return it == decisions.end() ? std::nullopt : std::optional{*it};
     }
     std::optional<Literal> cb_propagate() override {
-        for (auto const [premise, conclusion] : implications) {
+        for (auto const & [premises, conclusion] : implications) {
             bool const skipped = propagates_false_conclusions ? is_true(conclusion) : is_assigned(conclusion);
-            if (is_true(premise) and not skipped) { return conclusion; }
+            if (not skipped and all_true(premises)) { return conclusion; }
         }
         return std::nullopt;
     }
     std::vector<Literal> cb_add_reason_clause(Literal const propagated) override {
-        // Only a premise assigned before the propagated literal explains it.
+        // Only premises assigned before the propagated literal explain it.
         // The trail is the part of the solver's trail the theory has been told about, so it may not contain the literal yet.
-        auto const propagated_at = std::ranges::find(trail, propagated);
-        for (auto const [premise, conclusion] : implications) {
-            if (conclusion == propagated and std::ranges::contains(trail.begin(), propagated_at, premise)) {
-                return {~premise, conclusion}; // The propagated literal does not have to come first
+        std::span const before_propagated{trail.begin(), std::ranges::find(trail, propagated)};
+        for (auto const & implication : implications) {
+            if (implication.conclusion == propagated and all_in(implication.premises, before_propagated)) {
+                return implication.as_clause(); // The propagated literal does not have to come first
             }
         }
         throw ExternalPropagatorError("Asked for the reason of a literal the theory did not propagate");
     }
     bool cb_check_found_model(std::vector<Literal> const & model) override {
-        for (auto const [premise, conclusion] : implications) {
+        for (auto const & implication : implications) {
             // Skipped when false conclusions are propagated, so that a solver that ignores a false propagated literal
             // gives a wrong answer; the check would block the violating model later and hide the bug.
-            if (not propagates_false_conclusions and std::ranges::contains(model, premise)
-                and std::ranges::contains(model, ~conclusion)) {
+            if (not propagates_false_conclusions and all_in(implication.premises, model)
+                and std::ranges::contains(model, ~implication.conclusion)) {
                 // Forgettable: the theory rejects every model that violates the implication
-                violated.push_back({.literals = {~premise, conclusion}, .forgettable = true});
+                violated.push_back({.literals = implication.as_clause(), .forgettable = true});
                 return false;
             }
         }
@@ -304,12 +312,14 @@ public:
     }
 
 private:
+    [[nodiscard]] static bool all_in(std::span<Literal const> const lits, std::span<Literal const> const assigned) {
+        return std::ranges::all_of(lits, [&](Literal const lit) { return std::ranges::contains(assigned, lit); });
+    }
+    [[nodiscard]] bool all_true(std::span<Literal const> const lits) const { return all_in(lits, trail); }
     [[nodiscard]] bool is_true(Literal const lit) const { return std::ranges::contains(trail, lit); }
     [[nodiscard]] bool is_assigned(Literal const lit) const { return is_true(lit) or is_true(~lit); }
     [[nodiscard]] std::vector<Lemma>::iterator triggered_lemma() {
-        return std::ranges::find_if(lemmas, [this](Lemma const & lemma) {
-            return std::ranges::all_of(lemma.trigger, [this](Literal const lit) { return is_true(lit); });
-        });
+        return std::ranges::find_if(lemmas, [this](Lemma const & lemma) { return all_true(lemma.trigger); });
     }
 
     std::vector<Implication> implications;
@@ -334,27 +344,27 @@ Result solve_with_theory(ExternalPropagator & theory, std::vector<std::vector<in
 TEST(SAT_ExternalPropagator_PropagationLeadsToConflict) {
     // The clauses force -2, so the theory's implication 1 -> 2 forces -1, and then (1 or 4) forces 4.
     // The theory makes the solver decide 1 first, so that propagating 2 leads to a conflict.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}}), Result::SAT);
 }
 
 TEST(SAT_ExternalPropagator_PropagationLeadsToConflict_Unsat) {
     // As above, but the clause (1 or -4) makes the problem unsatisfiable, while the clauses alone are satisfiable.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-2, 3, 0}, {-2, -3, 0}, {1, 4, 0}, {1, -4, 0}}), Result::UNSAT);
 }
 
 TEST(SAT_ExternalPropagator_ConflictDependsOnPropagation) {
     // 1 forces 3 by a clause and 2 by the theory, and then 4 and -4, so -1 is forced.
     // The conflict depends on both 2 and 3, so to find its cause, the solver needs the theory's reason for 2.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {-2, -3, 4, 0}, {-2, -3, -4, 0}}), Result::SAT);
 }
 
 TEST(SAT_ExternalPropagator_ConflictDependsOnPropagation_Unsat) {
     // As above, but the clauses (1 or 5) and (1 or -5) force 1, so the problem is unsatisfiable,
     // while the clauses alone are satisfiable.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {-2, -3, 4, 0}, {-2, -3, -4, 0}, {1, 5, 0}, {1, -5, 0}}),
               Result::UNSAT);
 }
@@ -364,7 +374,7 @@ TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation) {
     // The theory finds the violation of 3 -> -2 only when it checks a model, after the solver has made decisions
     // above the level of 1. The solver then backtracks to that level, and to find the cause of the conflict, it needs
     // the theory's reason for 2.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}, {dimacs_literal(3), dimacs_literal(-2)}},
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}, {{dimacs_literal(3)}, dimacs_literal(-2)}},
                              {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {4, 5, 0}}), Result::SAT);
 }
@@ -372,7 +382,7 @@ TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation) {
 TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation_Unsat) {
     // As above, but the clauses (1 or 6) and (1 or -6) force 1, so the problem is unsatisfiable,
     // while the clauses alone are satisfiable.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}, {dimacs_literal(3), dimacs_literal(-2)}},
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}, {{dimacs_literal(3)}, dimacs_literal(-2)}},
                              {dimacs_literal(1)});
     ASSERT_EQ(solve_with_theory(theory, {{-1, 3, 0}, {4, 5, 0}, {1, 6, 0}, {1, -6, 0}}), Result::UNSAT);
 }
@@ -380,7 +390,7 @@ TEST(SAT_ExternalPropagator_RejectedModelDependsOnPropagation_Unsat) {
 TEST(SAT_ExternalPropagator_PropagatesFalseLiteral) {
     // The theory makes the solver decide -2, so the clause (1 or 2) forces 1, and the theory then propagates 2
     // from 1 -> 2 while 2 is false: a conflict.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(-2)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(-2)});
     theory.propagates_false_conclusions = true;
     ASSERT_EQ(solve_with_theory(theory, {{1, 2, 0}}), Result::SAT);
 }
@@ -388,7 +398,7 @@ TEST(SAT_ExternalPropagator_PropagatesFalseLiteral) {
 TEST(SAT_ExternalPropagator_PropagatesFalseLiteral_Unsat) {
     // As above, but the clauses (-2 or 3) and (-2 or -3) force -2, so the problem is unsatisfiable,
     // while the clauses alone are satisfiable.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(-2)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(-2)});
     theory.propagates_false_conclusions = true;
     ASSERT_EQ(solve_with_theory(theory, {{1, 2, 0}, {-2, 3, 0}, {-2, -3, 0}}), Result::UNSAT);
 }
@@ -396,7 +406,7 @@ TEST(SAT_ExternalPropagator_PropagatesFalseLiteral_Unsat) {
 TEST(SAT_ExternalPropagator_PropagatesLiteralFalseBeforePremise) {
     // The theory makes the solver decide -2 and then 1, and propagates 2 from 1 -> 2 while 2 is false from the lower
     // level. Its reason (-1 or 2) then forces -1 at that level, and the clause (1 or 2 or 3) forces 3.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, dimacs_literals({-2, 1}));
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, dimacs_literals({-2, 1}));
     theory.propagates_false_conclusions = true;
     ASSERT_EQ(solve_with_theory(theory, {{1, 2, 3, 0}}), Result::SAT);
 }
@@ -404,7 +414,7 @@ TEST(SAT_ExternalPropagator_PropagatesLiteralFalseBeforePremise) {
 TEST(SAT_ExternalPropagator_PropagatesLiteralFalseBeforePremise_Unsat) {
     // As above, but the clauses force 1 and -2, so the problem is unsatisfiable,
     // while the clauses alone are satisfiable.
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, dimacs_literals({-2, 1}));
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, dimacs_literals({-2, 1}));
     theory.propagates_false_conclusions = true;
     ASSERT_EQ(solve_with_theory(theory, {{1, 3, 0}, {1, -3, 0}, {-2, 4, 0}, {-2, -4, 0}}), Result::UNSAT);
 }
@@ -460,38 +470,58 @@ TEST(SAT_LearntClause_LongImplicationChain) {
 }
 
 TEST(SAT_RandomFormulas) {
-    // Random clauses, and random implications that only the theory knows, compared with brute force
+    // Random clauses, and random implications and lemmas that only the theory knows, compared with brute force
     int const var_count = 10;
     std::mt19937 rng{1};
     auto const random_below = [&](int const n) { return std::uniform_int_distribution{0, n - 1}(rng); };
     auto const random_literal = [&] { return (1 + random_below(var_count)) * (random_below(2) == 0 ? 1 : -1); };
+    auto const random_literals = [&](int const count) {
+        std::vector<int> literals;
+        for (int i = 0; i < count; ++i) { literals.push_back(random_literal()); }
+        return literals;
+    };
+    // Can repeat a literal or be a tautology. Unit clauses are rare, because with many of them, the solver needs no search.
+    auto const random_clause = [&](int const size) { return random_literals(random_below(100) == 0 ? 1 : size); };
+    std::vector<int> all_variables{-1}; // A tautology, so that the solver knows the variables of all lemmas
+    for (int var = 1; var <= var_count; ++var) { all_variables.push_back(var); }
     for (int formula = 0; formula < 3000; ++formula) {
-        std::vector<std::vector<int>> clauses(30 + random_below(20));
-        for (auto & clause : clauses) { clause = {random_literal(), random_literal(), random_literal(), 0}; }
-        std::vector<std::vector<int>> all_clauses = clauses;
+        std::vector<std::vector<int>> clauses{all_variables};
+        for (int i = 30 + random_below(20); i > 0; --i) { clauses.push_back(random_clause(3)); }
+        auto all_clauses = clauses;
         std::vector<ImplicationTheory::Implication> implications;
         for (int i = random_below(8); i > 0; --i) {
-            int const premise = random_literal();
-            int const conclusion = random_literal();
-            implications.push_back({dimacs_literal(premise), dimacs_literal(conclusion)});
-            all_clauses.push_back({-premise, conclusion, 0});
+            auto clause = random_clause(2 + random_below(2));
+            all_clauses.push_back(clause);
+            int const conclusion = clause.back();
+            clause.pop_back();
+            std::ranges::transform(clause, clause.begin(), std::negate{});
+            implications.push_back({dimacs_literals(clause), dimacs_literal(conclusion)});
+        }
+        std::vector<ImplicationTheory::Lemma> lemmas;
+        for (int i = random_below(8); i > 0; --i) {
+            auto const clause = random_clause(3);
+            all_clauses.push_back(clause);
+            lemmas.push_back({dimacs_literals(random_literals(random_below(4))), dimacs_literals(clause)});
         }
         auto const is_model = [&](int const values) { // Bit i is the value of variable i + 1
             return std::ranges::all_of(all_clauses, [&](auto const & clause) {
                 return std::ranges::any_of(clause, [&](int const lit) {
-                    return lit != 0 and ((values >> (std::abs(lit) - 1)) & 1) == (lit > 0 ? 1 : 0);
+                    return ((values >> (std::abs(lit) - 1)) & 1) == (lit > 0 ? 1 : 0);
                 });
             });
         };
         bool const satisfiable = std::ranges::any_of(std::views::iota(0, 1 << var_count), is_model);
-        ImplicationTheory theory(implications);
-        ASSERT_EQ(solve_with_theory(theory, clauses), satisfiable ? Result::SAT : Result::UNSAT);
+        for (auto & clause : clauses) { clause.push_back(0); }
+        ImplicationTheory theory(implications, {}, lemmas);
+        theory.propagates_false_conclusions = random_below(2) == 0;
+        auto const res = solve_with_theory(theory, clauses);
+        ASSERT_EQ(res, satisfiable ? Result::SAT : Result::UNSAT);
     }
 }
 
 TEST(SAT_Statistics_ExternalPropagations) {
     // The theory makes the solver decide 1, and only the theory's implication 1 -> 2 can assign 2
-    ImplicationTheory theory({{dimacs_literal(1), dimacs_literal(2)}}, {dimacs_literal(1)});
+    ImplicationTheory theory({{{dimacs_literal(1)}, dimacs_literal(2)}}, {dimacs_literal(1)});
     ExternalSolver solver;
     solver.connect_external_propagator(&theory);
     ASSERT_EQ(solver.check(from_dimacs({{1, 3, 0}})), Result::SAT);
