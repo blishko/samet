@@ -49,6 +49,7 @@ class ArityRewriterConfig final : public DefaultRewriterConfig {
 public:
     ArityRewriterConfig(TermManager & tm, ReferenceCounts const & reference_counts) : tm(tm), reference_counts(reference_counts) {}
     term_t rewrite(term_t const term) override {
+        VERIFY(not is_negated(term));
         if (tm.get_kind(term) != Kind::OR_TERM) { return term; }
         auto const & args = tm.get_args(term);
         auto matching = [&](term_t const child) {
@@ -68,8 +69,7 @@ public:
                 new_args.push_back(arg);
             }
         }
-        auto const new_positive_term = tm.mk_or(new_args);
-        return is_negated(term) ? opposite_term(new_positive_term) : new_positive_term;
+        return tm.mk_or(new_args);
     }
 private:
     TermManager & tm;
@@ -150,6 +150,7 @@ public:
     explicit ConstantPropagatorRewritingConfig(ConstantPropagator::substitution_t substitutions)
         : substitutions(std::move(substitutions)) {}
     term_t rewrite(term_t const term) override {
+        VERIFY(not is_negated(term));
         auto const it = substitutions.find(term);
         return it == substitutions.end() ? term : it->second;
     }
