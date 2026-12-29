@@ -3,6 +3,7 @@ target_sources(libsamet
     PRIVATE
         cli/CommandLine.cpp
         frontend/dimacs/Driver.cpp
+        frontend/dimacs/LratWriter.cpp
         frontend/dimacs/Parser.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp

@@ -7,8 +7,16 @@
 #include <cstddef>
 #include <cstdlib>
 #include <expected>
+#include <format>
+#include <istream>
 #include <iterator>
+#include <map>
+#include <optional>
+#include <ostream>
+#include <random>
+#include <set>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,6 +69,74 @@ std::vector<int> printed_model(std::string const & output) {
     }
     return model;
 }
+
+/// Returns the proof, or nothing if the problem is satisfiable
+std::optional<std::string> prove(std::string const & text) {
+    std::istringstream input{text};
+    std::ostringstream output;
+    std::ostringstream proof;
+    auto const result = solve(input, output, {.proof_output = &proof});
+    if (result != sat::Result::UNSAT) { return std::nullopt; }
+    return proof.str();
+}
+
+/// Reads the numbers before the next 0. The stream fails if there is no 0.
+std::vector<int> read_numbers(std::istream & input) {
+    std::vector<int> numbers;
+    for (int number = 0; input >> number and number != 0;) {
+        numbers.push_back(number);
+    }
+    return numbers;
+}
+
+/// Checks a proof in the LRAT format from the two texts alone. The problem must start with its header.
+bool is_refutation(std::string const & proof, std::string const & problem) {
+    std::map<int, std::vector<int>> clauses; // Without the deleted ones
+    int last_number = 0;
+    std::istringstream input{problem.substr(problem.find('\n'))};
+    for (auto clause = read_numbers(input); input; clause = read_numbers(input)) {
+        clauses[++last_number] = clause;
+    }
+
+    // Whether unit propagation of the antecedents, in the given order, refutes the negated clause.
+    // Each antecedent must give a new literal.
+    auto const follows = [&](std::vector<int> const & clause, std::vector<int> const & antecedents) {
+        std::set<int> false_literals(clause.begin(), clause.end());
+        for (int const antecedent : antecedents) {
+            if (not clauses.contains(antecedent)) { return false; }
+            std::set<int> remaining(clauses[antecedent].begin(), clauses[antecedent].end());
+            std::erase_if(remaining, [&](int const literal) { return false_literals.contains(literal); });
+            if (remaining.empty()) { return true; }
+            if (remaining.size() > 1) { return false; }
+            if (not false_literals.insert(-*remaining.begin()).second) { return false; }
+        }
+        return false;
+    };
+
+    std::istringstream steps{proof};
+    for (int number = 0; steps >> number >> std::ws;) {
+        if (steps.peek() == 'd') {
+            steps.ignore();
+            for (int const deleted : read_numbers(steps)) {
+                if (clauses.erase(deleted) == 0) { return false; }
+            }
+            continue;
+        }
+        auto const clause = read_numbers(steps);
+        auto const antecedents = read_numbers(steps);
+        if (not steps or number <= last_number or not follows(clause, antecedents)) { return false; }
+        if (clause.empty()) { return true; }
+        clauses[number] = clause;
+        last_number = number;
+    }
+    return false;
+}
+
+/// Accepts all text, but fails when it is flushed, like a small file on a full disk
+class FullDisk : public std::streambuf {
+    int_type overflow(int_type const character) override { return traits_type::not_eof(character); }
+    int sync() override { return -1; }
+};
 } // namespace
 
 TEST(DIMACS_Parser_Literals) {
@@ -190,4 +266,54 @@ TEST(DIMACS_Solve_InvalidInputHasNoAnswer) {
 TEST(DIMACS_Solve_Statistics) {
     auto const answer = solve_text("p cnf 2 1\n1 2 0\n");
     EXPECT_TRUE(answer.statistics.contains(":sat-decisions "));
+}
+
+TEST(DIMACS_Proof_SpecialClauses) {
+    std::vector<std::string> const problems{
+        "p cnf 0 1\n0\n",
+        "p cnf 2 3\n1 2 0\n0\n-1 0\n",
+        "p cnf 1 2\n1 0\n-1 0\n",
+        "p cnf 2 4\n1 1 2 0\n1 -2 -2 0\n-1 2 2 0\n-1 -2 -1 0\n", // Repeated literals
+        "p cnf 2 6\n1 -1 0\n1 2 0\n1 -2 0\n2 -1 -2 0\n-1 2 0\n-1 -2 0\n", // Tautologies
+        "p cnf 3 5\n1 0\n-1 2 3 0\n2 -1 -3 0\n3 -2 -1 0\n-1 -2 -3 0\n", // Literals false at level 0
+        "p cnf 4 7\n1 2 0\n1 3 0\n1 0\n3 4 0\n3 -4 0\n-3 4 0\n-3 -4 0\n", // Clauses true at level 0
+    };
+    for (auto const & problem : problems) {
+        auto const proof = prove(problem);
+        ASSERT_TRUE(proof.has_value());
+        EXPECT_TRUE(is_refutation(*proof, problem));
+    }
+}
+
+TEST(DIMACS_Proof_RandomProblems) {
+    // Clauses can repeat a literal, be a tautology or, rarely, have fewer than three literals
+    std::mt19937 rng{1};
+    auto const random_below = [&](int const n) { return std::uniform_int_distribution{0, n - 1}(rng); };
+    int proof_count = 0;
+    for (int i = 0; i < 400; ++i) {
+        int const variable_count = 3 + random_below(30);
+        int const clause_count = 6 * variable_count;
+        std::string problem = std::format("p cnf {} {}\n", variable_count, clause_count);
+        for (int j = 0; j < clause_count; ++j) {
+            for (int size = random_below(50) == 0 ? random_below(3) : 3; size > 0; --size) {
+                problem += std::format("{}{} ", random_below(2) == 0 ? "-" : "", 1 + random_below(variable_count));
+            }
+            problem += "0\n";
+        }
+        auto const proof = prove(problem);
+        if (not proof) { continue; }
+        ++proof_count;
+        EXPECT_TRUE(is_refutation(*proof, problem));
+    }
+    EXPECT_TRUE(proof_count > 200);
+}
+
+TEST(DIMACS_Proof_WriteErrorGivesNoAnswer) {
+    std::istringstream input{"p cnf 1 2\n1 0\n-1 0\n"};
+    std::ostringstream output;
+    FullDisk full_disk;
+    std::ostream proof{&full_disk};
+    auto const result = solve(input, output, {.proof_output = &proof});
+    EXPECT_FALSE(result.has_value());
+    EXPECT_TRUE(output.str().empty());
 }

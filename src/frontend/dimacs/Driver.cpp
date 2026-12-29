@@ -1,9 +1,11 @@
 #include <frontend/dimacs/Driver.hpp>
 
+#include <frontend/dimacs/LratWriter.hpp>
 #include <frontend/dimacs/Parser.hpp>
 #include <smt/Statistics.hpp>
 #include <utils/Macros.hpp>
 
+#include <optional>
 #include <ostream>
 #include <vector>
 
@@ -26,9 +28,16 @@ std::expected<sat::Result, std::string> solve(std::istream & input, std::ostream
     auto const problem = parse(input);
     if (not problem) { return std::unexpected(problem.error()); }
 
+    std::optional<LratWriter> proof;
     sat::ExternalSolver solver(options.solver_options);
+    if (options.proof_output) {
+        solver.connect_proof_listener(proof.emplace(*options.proof_output, problem->clauses.size()));
+    }
     auto const result = solver.check(problem->clauses);
     VERIFY(result == sat::Result::SAT or result == sat::Result::UNSAT);
+    if (options.proof_output and not options.proof_output->flush()) {
+        return std::unexpected("I/O error while writing the proof");
+    }
     if (result == sat::Result::SAT) {
         output << "s SATISFIABLE\n";
         print_model(output, solver.get_model().value(), problem->variable_count);
