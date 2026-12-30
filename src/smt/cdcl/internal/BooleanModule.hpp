@@ -19,6 +19,7 @@ public:
     void assert_clause(sat::Clause const & clause);
     sat::Literal new_bool_term(terms::term_t);
     sat::Literal get_sat_literal(terms::term_t);
+    [[nodiscard]] terms::term_t get_term(sat::Literal) const;
     sat::Literal get_or_create_sat_literal(terms::term_t);
 
     Result check_sat();
@@ -30,8 +31,8 @@ public:
     void collect_statistics(std::vector<Statistic> &) const;
 private:
     std::unordered_map<terms::term_t, sat::Variable> term_to_sat_var;
+    std::vector<terms::term_t> sat_var_to_term; // By the index of the variable
     std::vector<sat::Clause> clauses;
-    sat::index_t next_free_var_index {0};
     sat::ExternalSolver solver;
 
 };

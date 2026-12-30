@@ -37,22 +37,29 @@ sat::Literal BooleanModule::get_sat_literal(term_t const t) {
     return l;
 }
 
+term_t BooleanModule::get_term(sat::Literal const l) const {
+    VERIFY(l.var().index < sat_var_to_term.size());
+    term_t const term = sat_var_to_term[l.var().index];
+    return l.is_negated() ? opposite_term(term) : term;
+}
+
 sat::Literal BooleanModule::new_bool_term(term_t const t) {
     term_t const pt = positive_term(t);
     assert(not term_to_sat_var.contains(pt));
-    sat::Variable var {.index = next_free_var_index++};
+    sat::Variable var {.index = static_cast<sat::index_t>(sat_var_to_term.size())};
     auto [_, inserted] = term_to_sat_var.insert({pt, var});
     VERIFY(inserted);
+    sat_var_to_term.push_back(pt);
     sat::Literal const l = {var, t == pt ? sat::Sign::POSITIVE : sat::Sign::NEGATIVE};
     return l;
 }
 
 sat::Literal BooleanModule::get_or_create_sat_literal(term_t const t) {
     term_t const pt = positive_term(t);
-    sat::Variable var {.index = next_free_var_index};
+    sat::Variable var {.index = static_cast<sat::index_t>(sat_var_to_term.size())};
     auto [it, inserted] = term_to_sat_var.insert({pt, var});
     if (inserted) {
-        ++next_free_var_index;
+        sat_var_to_term.push_back(pt);
     } else {
         var = it->second;
     }
