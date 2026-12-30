@@ -1,6 +1,7 @@
 #ifndef SAMET_FACADE_HPP
 #define SAMET_FACADE_HPP
 
+#include <numbers/Rationals.hpp>
 #include <sat/Types.hpp>
 #include <smt/Model.hpp>
 #include <smt/Result.hpp>
@@ -15,6 +16,11 @@
 namespace samet::smt::arithmetic {
 class Facade {
 public:
+    /// Activated literals whose inequalities, multiplied by their coefficients, add up to a contradiction
+    struct Conflict {
+        std::vector<sat::Literal> literals;
+        std::vector<Rational> coefficients; // One for each literal, all positive
+    };
     explicit Facade(terms::TermManager &);
     ~Facade();
     void declare_atom(terms::term_t t, sat::Variable l);
@@ -23,7 +29,7 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
-    std::vector<sat::Literal> get_conflict();
+    Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     /// Returns the next literal implied by an activated one, if there is one; activating it can imply more
     std::optional<sat::Literal> propagate();

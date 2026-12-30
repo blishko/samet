@@ -18,8 +18,10 @@ namespace samet::smt::arithmetic {
 class Simplex {
 public:
     using BoundId = std::size_t;
+    /// Bounds that, multiplied by their coefficients, add up to a contradiction
     struct Conflict {
         std::vector<BoundId> participants;
+        std::vector<Rational> coefficients; // One for each participant, all positive
     };
     enum class Result {UNKNOWN, SATISFIABLE, UNSATISFIABLE};
     /// Counters of the work done by the solver. For a given input and build, they are deterministic.

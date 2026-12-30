@@ -4,6 +4,8 @@
 #include <smt/arithmetic/Facade.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <random>
 #include <vector>
 
 using namespace samet::smt::arithmetic;
@@ -177,4 +179,56 @@ TEST(SMT_Arithmetic_NoVariableValuesForConflict) {
     auto const values = atoms.solver.get_variable_values();
     EXPECT_EQ(result, smt::Result::UNSAT);
     EXPECT_FALSE(values.has_value());
+}
+
+namespace {
+/// Whether the inequalities of the literals, multiplied by their coefficients, add up to a contradiction.
+/// Each atom is a term p >= 0, so its negation is -p > 0.
+bool is_contradiction(TermManager & tm, Facade::Conflict const & conflict, std::vector<term_t> const & atoms) {
+    auto const zero = tm.mk_rational_constant(0);
+    auto sum = zero;
+    bool is_strict = false;
+    for (std::size_t i = 0; i < conflict.literals.size(); ++i) {
+        auto const literal = conflict.literals[i];
+        auto const p = tm.get_args(atoms[literal.var().index])[0];
+        auto const factor = literal.is_negated() ? -conflict.coefficients[i] : conflict.coefficients[i];
+        sum = tm.mk_arithmetic_plus(sum, tm.mk_arithmetic_times(tm.mk_rational_constant(factor), p));
+        is_strict |= literal.is_negated();
+    }
+    return (is_strict ? tm.mk_arithmetic_gt(sum, zero) : tm.mk_arithmetic_geq(sum, zero)) == tm.get_false_term();
+}
+} // namespace
+
+TEST(SMT_Arithmetic_Conflict_RandomInequalities) {
+    std::mt19937 rng{1};
+    auto const random_between = [&](int const min, int const max) {
+        return std::uniform_int_distribution{min, max}(rng);
+    };
+    for (int problem = 0; problem < 300; ++problem) {
+        TermManager tm;
+        Facade solver{tm};
+        std::vector<term_t> variables;
+        for (int i = 0; i < 3; ++i) { variables.push_back(tm.mk_uninterpreted_constant(type_t::real_type())); }
+        std::vector<term_t> atoms; // The index of an atom is its SAT variable
+        auto result = smt::Result::SAT;
+        while (result == smt::Result::SAT) {
+            auto p = tm.mk_rational_constant(random_between(-4, 4));
+            for (auto const variable : variables) {
+                auto const coefficient = tm.mk_rational_constant(random_between(-2, 2));
+                p = tm.mk_arithmetic_plus(p, tm.mk_arithmetic_times(coefficient, variable));
+            }
+            auto const atom = tm.mk_arithmetic_geq(p, tm.mk_rational_constant(0));
+            if (tm.get_kind(atom) != Kind::ARITH_GE_ATOM or std::ranges::contains(atoms, atom)) { continue; }
+            sat::Literal const positive_literal{sat::Variable{static_cast<sat::index_t>(atoms.size())}};
+            solver.declare_atom(atom, positive_literal.var());
+            atoms.push_back(atom);
+            solver.activate_literal(random_between(0, 1) == 0 ? positive_literal : ~positive_literal);
+            result = solver.check_satisfiability();
+        }
+        ASSERT_EQ(result, smt::Result::UNSAT);
+        auto const conflict = solver.get_conflict();
+        ASSERT_EQ(conflict.coefficients.size(), conflict.literals.size());
+        ASSERT_TRUE(std::ranges::all_of(conflict.coefficients, is_positive));
+        ASSERT_TRUE(is_contradiction(tm, conflict, atoms));
+    }
 }

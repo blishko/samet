@@ -5,6 +5,7 @@
 #include <smt/Model.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
+#include <smt/arithmetic/Facade.hpp>
 #include <terms/TermManager.hpp>
 #include <terms/TermTypes.hpp>
 
@@ -27,7 +28,7 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
-    using Conflict = std::vector<sat::Literal>;
+    using Conflict = arithmetic::Facade::Conflict;
     Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     /// Returns the next literal implied by the asserted literals, if one is left

@@ -49,7 +49,7 @@ bool Bridge::cb_check_found_model(const std::vector<sat::Literal> & model) {
         case Result::SAT:
             return true;
         case Result::UNSAT: {
-            auto conflict = theory_module.get_conflict();
+            auto conflict = theory_module.get_conflict().literals;
             std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
             theory_clauses.emplace_back(std::move(conflict));
             return false;
@@ -72,7 +72,7 @@ bool Bridge::cb_has_external_clause() {
         case PartialConflictCheckResult::CONFLICT_NOT_FOUND:
             return false;
         case PartialConflictCheckResult::CONFLICT_FOUND: {
-            auto conflict = theory_module.get_conflict();
+            auto conflict = theory_module.get_conflict().literals;
             std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
             theory_clauses.emplace_back(std::move(conflict));
             return true;

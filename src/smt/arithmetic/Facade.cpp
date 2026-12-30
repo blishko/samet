@@ -277,7 +277,7 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
-    std::vector<sat::Literal> get_conflict();
+    Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     std::optional<sat::Literal> propagate() { return bound_propagator.propagate(); }
     [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal const l) const { return bound_propagator.explain(l); }
@@ -437,14 +437,14 @@ void Facade::Impl::internalize_polynomial(term_t const t) {
     }
 }
 
-std::vector<sat::Literal> Facade::Impl::get_conflict() {
-    const auto [conflict_bounds] = simplex.get_conflict();
-    std::vector<sat::Literal> conflict;
-    conflict.reserve(conflict_bounds.size());
-    std::ranges::transform(conflict_bounds, std::back_inserter(conflict), [&](Simplex::BoundId bid) {
+Facade::Conflict Facade::Impl::get_conflict() {
+    auto [conflict_bounds, coefficients] = simplex.get_conflict();
+    std::vector<sat::Literal> literals;
+    literals.reserve(conflict_bounds.size());
+    std::ranges::transform(conflict_bounds, std::back_inserter(literals), [&](Simplex::BoundId bid) {
         return trace[bid];
     });
-    return conflict;
+    return {.literals = std::move(literals), .coefficients = std::move(coefficients)};
 }
 
 std::optional<sat::Literal> Facade::Impl::decide_polarity(sat::Variable const v) {
@@ -509,7 +509,7 @@ PartialConflictCheckResult Facade::partial_satisfiability_check() {
     return pimpl->partial_satisfiability_check();
 }
 
-std::vector<sat::Literal> Facade::get_conflict() {
+Facade::Conflict Facade::get_conflict() {
     return pimpl->get_conflict();
 }
 

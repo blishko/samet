@@ -93,11 +93,10 @@ struct OK {
 
 class BoundsTracking {
 public:
-    using Conflict = Simplex::Conflict;
     using BoundId = Simplex::BoundId;
     struct NewBoundResult {
         std::optional<BoundId> maybeBid; // Nothing if a stronger bound exists and the new one is ignored
-        std::optional<Conflict> maybeConflict; // The existing bound that the new one contradicts
+        std::optional<BoundId> maybeConflictingBid; // The existing bound that the new one contradicts
     };
     void notify_new_var();
     [[nodiscard]] std::size_t var_count() const { return bounds_per_var.size(); }
@@ -159,7 +158,7 @@ BoundsTracking::NewBoundResult BoundsTracking::try_add_bound(Handle h, Bound b) 
     if (not boundStack.empty()) {
         VERIFY(boundStack.back() < bound_trace.size());
         auto const & other = bound_trace[boundStack.back()].b;
-        if (is_stronger_than(other, b)) { return {.maybeBid = std::nullopt, .maybeConflict = std::nullopt}; }
+        if (is_stronger_than(other, b)) { return {.maybeBid = std::nullopt, .maybeConflictingBid = std::nullopt}; }
     }
     bound_trace.push_back({h, std::move(b)});
     boundStack.push_back(boundIndex);
@@ -170,9 +169,9 @@ BoundsTracking::NewBoundResult BoundsTracking::try_add_bound(Handle h, Bound b) 
         auto const & other = bound_trace[other_id].b;
         auto const & lower = is_lower ? b : other;
         auto const & upper = is_lower ? other : b;
-        if (in_conflict(lower, upper)) { return {.maybeBid = boundIndex, .maybeConflict = Conflict{{other_id}}}; }
+        if (in_conflict(lower, upper)) { return {.maybeBid = boundIndex, .maybeConflictingBid = other_id}; }
     }
-    return {.maybeBid = boundIndex, .maybeConflict = std::nullopt};
+    return {.maybeBid = boundIndex, .maybeConflictingBid = std::nullopt};
 }
 
 template<typename TFun> void BoundsTracking::for_each_unprocessed_bound(TFun && fun) const {
@@ -368,11 +367,11 @@ std::optional<Simplex::BoundId> Simplex::Impl::add_bound(Handle const h, Bound b
     TRACE("simplex", std::format("Adding bound h{} {}", h.id(), b));
     ensure_not_quasi(h);
     auto res = bounds_tracking.try_add_bound(h, std::move(b));
-    if (res.maybeConflict) {
+    if (res.maybeConflictingBid) {
         VERIFY(res.maybeBid);
         ++stats.conflicts;
-        maybeConflict = res.maybeConflict;
-        maybeConflict->participants.push_back(*res.maybeBid);
+        maybeConflict = Conflict{.participants = {*res.maybeConflictingBid, *res.maybeBid},
+                                 .coefficients = {Rational{1}, Rational{1}}};
     }
     return res.maybeBid;
 }
@@ -529,15 +528,18 @@ void Simplex::Impl::compute_conflict_from_row(Handle const var) {
     auto const & row_poly = tableau.get_row_polynomial(var);
     Conflict conflict;
     conflict.participants.reserve(row_poly.size() + 1);
+    conflict.coefficients.reserve(row_poly.size() + 1);
     bool const row_below_lower_bound = is_below_lower_bound(var);
     for (auto const & [coeff, col_var] : row_poly) {
         bool const coeff_positive = is_positive(coeff);
         bool const take_upper_bound = (row_below_lower_bound == coeff_positive);
         auto const bound_id = take_upper_bound ? bounds_tracking.get_upper_bound_id(col_var) : bounds_tracking.get_lower_bound_id(col_var);
         conflict.participants.push_back(bound_id);
+        conflict.coefficients.push_back(coeff_positive ? coeff : -coeff);
     }
     auto const row_bound_id = row_below_lower_bound ? bounds_tracking.get_lower_bound_id(var) : bounds_tracking.get_upper_bound_id(var);
     conflict.participants.push_back(row_bound_id);
+    conflict.coefficients.emplace_back(1);
     ++stats.conflicts;
     maybeConflict = std::move(conflict);
 }
