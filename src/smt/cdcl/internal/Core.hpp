@@ -5,10 +5,12 @@
 #include "Bridge.hpp"
 #include "Internalizer.hpp"
 #include "Preprocessor.hpp"
+#include "ProofStore.hpp"
 #include "TheoryModule.hpp"
 
 #include <sat/Types.hpp>
 #include <smt/Model.hpp>
+#include <smt/Proof.hpp>
 #include <smt/Result.hpp>
 #include <smt/Statistics.hpp>
 #include <terms/TermManager.hpp>
@@ -25,19 +27,23 @@ using namespace samet::terms;
 
 class Core {
 public:
-    explicit Core(TermManager & tm)
+    Core(TermManager & tm, bool const produce_proof)
     : tm(tm),
       internalizer_adapter(*this),
       internalizer(std::make_unique<Internalizer>(tm, internalizer_adapter)),
       boolean_module(std::make_unique<BooleanModule>()),
       theory_module(std::make_unique<TheoryModule>(tm)),
-      bridge(std::make_unique<Bridge>(*theory_module)) {
+      proof_store(produce_proof ? std::make_unique<ProofStore>() : nullptr),
+      bridge(std::make_unique<Bridge>(*theory_module, proof_store.get())) {
         boolean_module->set_sat_hook(bridge.get());
+        if (proof_store) { boolean_module->connect_proof_listener(*proof_store); }
     }
 
     Result check_sat(std::vector<terms::term_t> const & formulae);
     /// A model of the given formulas that knows all their variables; nothing unless the last answer was SAT
     [[nodiscard]] std::optional<Model> get_model(Model::UnknownVariableTreatment) const;
+    /// A refutation of the given formulas; nothing unless the last answer was UNSAT and a proof was requested
+    [[nodiscard]] std::optional<Proof> get_proof() const;
     [[nodiscard]] std::vector<Statistic> statistics() const;
 private:
     class InternalizerAdapter : public InternalizerDelegate {
@@ -48,11 +54,13 @@ private:
         sat::Literal get_sat_literal(terms::term_t) override;
         void notify_new_variable(terms::term_t) override;
         void notify_new_ite(terms::term_t) override;
-        void assert_clause(sat::Clause const &) override;
+        void assert_defining_clause_for(terms::term_t, sat::Clause const &) override;
         ~InternalizerAdapter() override = default;
     private:
         Core & core;
     };
+
+    void assert_clause(sat::Clause const &, Proof::ClauseOrigin);
 
     TermManager & tm;
     InternalizerAdapter internalizer_adapter;
@@ -60,6 +68,7 @@ private:
     std::unique_ptr<Internalizer> internalizer;
     std::unique_ptr<BooleanModule> boolean_module;
     std::unique_ptr<TheoryModule> theory_module;
+    std::unique_ptr<ProofStore> proof_store; // Only if a proof was requested
     std::unique_ptr<Bridge> bridge;
 
     std::vector<term_t> given_formulae;

@@ -1,5 +1,6 @@
 #include "Bridge.hpp"
 
+#include <smt/Proof.hpp>
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
@@ -83,13 +84,18 @@ bool Bridge::cb_has_external_clause() {
 }
 sat::ExternalClause Bridge::cb_add_external_clause() {
     VERIFY(not conflicts.empty());
-    auto clause = negate_literals(std::move(conflicts.back().literals));
+    auto [literals, coefficients] = std::move(conflicts.back());
     conflicts.pop_back();
+    auto clause = negate_literals(std::move(literals));
+    if (proof_store) { proof_store->add_input_clause(clause, Proof::Farkas{std::move(coefficients)}); }
     // The clauses are theory conflicts, which the theory finds again
     return {.literals = std::move(clause), .forgettable = true};
 }
 std::vector<sat::Literal> Bridge::cb_add_reason_clause(sat::Literal const propagated_lit) {
-    return negate_literals(theory_module.explain(propagated_lit).literals);
+    auto [literals, coefficients] = theory_module.explain(propagated_lit);
+    auto clause = negate_literals(std::move(literals));
+    if (proof_store) { proof_store->add_input_clause(clause, Proof::Farkas{std::move(coefficients)}); }
+    return clause;
 }
 
 void Bridge::notify_literals() {

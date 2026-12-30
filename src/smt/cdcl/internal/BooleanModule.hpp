@@ -2,6 +2,7 @@
 #define SAMET_BOOLEANMODULE_HPP
 
 #include <sat/ExternalPropagator.hpp>
+#include <sat/ProofListener.hpp>
 #include <sat/Types.hpp>
 #include <sat/Solver.hpp>
 #include <smt/Model.hpp>
@@ -25,6 +26,8 @@ public:
     Result check_sat();
 
     void set_sat_hook(sat::ExternalPropagator *);
+    /// Precondition: the SAT solver has no clauses yet
+    void connect_proof_listener(sat::ProofListener &);
 
     /// Values of the Boolean variables; nothing unless the last answer was SAT
     [[nodiscard]] std::optional<Model::Values> get_variable_values(terms::TermManager const &) const;

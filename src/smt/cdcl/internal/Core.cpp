@@ -4,6 +4,7 @@
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <cstddef>
 #include <utility>
 
 namespace samet::smt::cdcl::internal {
@@ -24,15 +25,23 @@ private:
 
 Result Core::check_sat(std::vector<term_t> const & formulae) {
     auto true_literal = boolean_module->new_bool_term(tm.get_true_term());
-    boolean_module->assert_clause(sat::Clause{{true_literal}});
+    assert_clause(sat::Clause{{true_literal}}, Proof::Definition{tm.get_true_term()});
     given_formulae = formulae;
-    auto [rewritten, applied_substitutions] = preprocessing::Preprocessor(tm).rewrite(formulae);
+    // A proof starts from the given formulas, because it does not contain the steps of the preprocessor yet
+    auto [rewritten, applied_substitutions] =
+        proof_store ? preprocessing::Preprocessor::Result{.formulae = formulae, .substitutions = {}}
+                    : preprocessing::Preprocessor(tm).rewrite(formulae);
     substitutions = std::move(applied_substitutions);
     internalizer->internalize(rewritten);
-    for (term_t const fla : rewritten) {
-        boolean_module->assert_clause(sat::Clause{{boolean_module->get_sat_literal(fla)}});
+    for (std::size_t i = 0; i < rewritten.size(); ++i) {
+        assert_clause(sat::Clause{{boolean_module->get_sat_literal(rewritten[i])}}, Proof::Assertion{i});
     }
     return boolean_module->check_sat();
+}
+
+void Core::assert_clause(sat::Clause const & clause, Proof::ClauseOrigin origin) {
+    boolean_module->assert_clause(clause);
+    if (proof_store) { proof_store->add_input_clause(clause, std::move(origin)); }
 }
 
 std::optional<Model> Core::get_model(Model::UnknownVariableTreatment const unknown_variable_treatment) const {
@@ -53,6 +62,11 @@ std::optional<Model> Core::get_model(Model::UnknownVariableTreatment const unkno
     return Model{tm, std::move(values), unknown_variable_treatment};
 }
 
+std::optional<Proof> Core::get_proof() const {
+    if (not proof_store) { return std::nullopt; }
+    return proof_store->get_proof([&](sat::Literal const l) { return boolean_module->get_term(l); });
+}
+
 std::vector<Statistic> Core::statistics() const {
     std::vector<Statistic> statistics;
     boolean_module->collect_statistics(statistics);
@@ -60,8 +74,8 @@ std::vector<Statistic> Core::statistics() const {
     return statistics;
 }
 
-void Core::InternalizerAdapter::assert_clause(sat::Clause const & clause) {
-    core.boolean_module->assert_clause(clause);
+void Core::InternalizerAdapter::assert_defining_clause_for(term_t const t, sat::Clause const & clause) {
+    core.assert_clause(clause, Proof::Definition{positive_term(t)});
 }
 
 sat::Literal Core::InternalizerAdapter::notify_new_theory_atom(term_t const t) {
@@ -97,9 +111,9 @@ sat::Literal Core::InternalizerAdapter::notify_new_theory_atom(term_t const t) {
             core.theory_module->declare_atom(positive_term(geq), geq_literal.var());
         }
         sat::Literal const positive_lit = sat::Literal{lit.var()};
-        core.boolean_module->assert_clause(sat::Clause{{~positive_lit, leq_literal}});
-        core.boolean_module->assert_clause(sat::Clause{{~positive_lit, geq_literal}});
-        core.boolean_module->assert_clause(sat::Clause{{positive_lit, ~leq_literal, ~geq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{~positive_lit, leq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{~positive_lit, geq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{positive_lit, ~leq_literal, ~geq_literal}});
     }
     return lit;
 }
@@ -142,11 +156,11 @@ void Core::InternalizerAdapter::notify_new_ite(term_t const t) {
         sat::Literal false_branch_geq_literal = notify_new_theory_atom(false_branch_geq);
         sat::Literal condition_literal = get_sat_literal(condition);
         // c -> true_branch
-        assert_clause(sat::Clause{{~condition_literal, true_branch_leq_literal}});
-        assert_clause(sat::Clause{{~condition_literal, true_branch_geq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{~condition_literal, true_branch_leq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{~condition_literal, true_branch_geq_literal}});
         // ~c-> false_branch
-        assert_clause(sat::Clause{{condition_literal, false_branch_leq_literal}});
-        assert_clause(sat::Clause{{condition_literal, false_branch_geq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{condition_literal, false_branch_leq_literal}});
+        assert_defining_clause_for(t, sat::Clause{{condition_literal, false_branch_geq_literal}});
         // TODO: Allow SAT solver to set dependency/preference relation between variables
         //       We want to say that the condition variable should be decided before any of the branch variables
     }

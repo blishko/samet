@@ -76,6 +76,10 @@ void BooleanModule::set_sat_hook(sat::ExternalPropagator * hook) {
     solver.connect_external_propagator(hook);
 }
 
+void BooleanModule::connect_proof_listener(sat::ProofListener & listener) {
+    solver.connect_proof_listener(listener);
+}
+
 std::optional<Model::Values> BooleanModule::get_variable_values(TermManager const & tm) const {
     auto const sat_model = solver.get_model();
     if (not sat_model) { return std::nullopt; }

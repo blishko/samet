@@ -1,6 +1,7 @@
 #ifndef SAMET_BRIDGE_HPP
 #define SAMET_BRIDGE_HPP
 
+#include <smt/cdcl/internal/ProofStore.hpp>
 #include <smt/cdcl/internal/TheoryModule.hpp>
 
 #include <sat/ExternalPropagator.hpp>
@@ -9,7 +10,9 @@ namespace samet::smt::cdcl::internal {
 
 class Bridge : public sat::ExternalPropagator {
 public:
-    explicit Bridge(TheoryModule & theory_module) : theory_module(theory_module) {}
+    /// Without a proof store, no proof is recorded
+    Bridge(TheoryModule & theory_module, ProofStore * const proof_store)
+        : theory_module(theory_module), proof_store(proof_store) {}
     ~Bridge() override = default;
     void notify_assignment(std::vector<sat::Literal> const & lits) override;
     void notify_new_decision_level() override;
@@ -27,6 +30,7 @@ private:
     using dec_lev_t = uint32_t;
 
     TheoryModule & theory_module;
+    ProofStore * const proof_store;
 
     std::vector<sat::Literal> trail;
     std::vector<dec_lev_t> decision_levels;

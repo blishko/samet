@@ -27,12 +27,13 @@ void validate_model(TermManager const & tm, std::vector<term_t> const & formulae
 
 struct CDCL::Impl {
 public:
-    Impl(TermManager & tm, SolverOptions const options) : tm(tm), options(options), core(tm) {}
+    Impl(TermManager & tm, SolverOptions const options) : tm(tm), options(options), core(tm, options.produce_proof) {}
 
     Result check_sat(std::vector<term_t> const & formulae);
     [[nodiscard]] std::optional<Model> get_model(Model::UnknownVariableTreatment const treatment) const {
         return core.get_model(treatment);
     }
+    [[nodiscard]] std::optional<Proof> get_proof() const { return core.get_proof(); }
     [[nodiscard]] std::vector<Statistic> statistics() const { return core.statistics(); }
 private:
     TermManager & tm;
@@ -60,6 +61,10 @@ Result CDCL::check_sat(std::vector<term_t> formulae) {
 
 std::optional<Model> CDCL::get_model(Model::UnknownVariableTreatment const unknown_variable_treatment) const {
     return pimpl->get_model(unknown_variable_treatment);
+}
+
+std::optional<Proof> CDCL::get_proof() const {
+    return pimpl->get_proof();
 }
 
 std::vector<Statistic> CDCL::statistics() const {

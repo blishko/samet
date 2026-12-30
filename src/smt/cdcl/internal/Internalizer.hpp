@@ -15,7 +15,7 @@ public:
     virtual void notify_new_ite(terms::term_t) = 0;
     virtual sat::Literal notify_new_complex_bool_term(terms::term_t) = 0;
     virtual sat::Literal get_sat_literal(terms::term_t) = 0;
-    virtual void assert_clause(sat::Clause const &) = 0;
+    virtual void assert_defining_clause_for(terms::term_t, sat::Clause const &) = 0;
 
     virtual ~InternalizerDelegate() = default;
 };

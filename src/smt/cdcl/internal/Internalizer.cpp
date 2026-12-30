@@ -42,11 +42,11 @@ void InternalizerConfig::visit(term_t const term) {
             }
             // binary clauses
             for (auto arg_lit : arg_literals) {
-                delegate.assert_clause(sat::Clause({lit, ~arg_lit}));
+                delegate.assert_defining_clause_for(term, sat::Clause({lit, ~arg_lit}));
             }
             // big clause
             arg_literals.push_back(~lit);
-            delegate.assert_clause(sat::Clause(std::move(arg_literals)));
+            delegate.assert_defining_clause_for(term, sat::Clause(std::move(arg_literals)));
             return;
         }
         case Kind::XOR_TERM:
