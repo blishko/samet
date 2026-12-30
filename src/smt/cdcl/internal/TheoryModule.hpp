@@ -33,8 +33,8 @@ public:
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     /// Returns the next literal implied by the asserted literals, if one is left
     std::optional<sat::Literal> propagate();
-    /// Returns the reason for a literal that propagate returned: a clause whose other literals were false then
-    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal) const;
+    /// Returns the conflict of the negation of a literal that propagate returned with literals that were true then
+    [[nodiscard]] Conflict explain(sat::Literal) const;
     /// Values of the theory variables; nothing if the current values violate an asserted literal
     [[nodiscard]] std::optional<Model::Values> get_variable_values() const;
     void collect_statistics(std::vector<Statistic> &) const;

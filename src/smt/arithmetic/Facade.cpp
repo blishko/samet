@@ -137,7 +137,7 @@ public:
     void add_atom(sat::Variable);
     void activate(sat::Literal);
     std::optional<sat::Literal> propagate();
-    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal) const;
+    [[nodiscard]] Facade::Conflict explain(sat::Literal) const;
     void make_checkpoint() const { VERIFY(pending.empty()); } // The SAT solver takes all propagations before it decides
     void backtrack_to_last_checkpoint() { pending.clear(); }
 private:
@@ -178,11 +178,11 @@ std::optional<sat::Literal> BoundPropagator::propagate() {
     return literal;
 }
 
-std::vector<sat::Literal> BoundPropagator::explain(sat::Literal const l) const {
+Facade::Conflict BoundPropagator::explain(sat::Literal const l) const {
     // The next stronger literal implied l; its negation is the next weaker one after ~l
     auto const it = next_weaker.find(~l);
     VERIFY(it != next_weaker.end());
-    return {l, it->second};
+    return {.literals = {~l, ~it->second}, .coefficients = {Rational{1}, Rational{1}}};
 }
 
 std::pair<term_t, Rational> separate_constant(TermManager & tm, term_t const t) {
@@ -280,7 +280,7 @@ public:
     Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     std::optional<sat::Literal> propagate() { return bound_propagator.propagate(); }
-    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal const l) const { return bound_propagator.explain(l); }
+    [[nodiscard]] Conflict explain(sat::Literal const l) const { return bound_propagator.explain(l); }
     [[nodiscard]] std::optional<Model::Values> get_variable_values() const;
     void collect_statistics(std::vector<Statistic> & out) const { collect(out, "simplex", simplex.statistics()); }
 private:
@@ -521,7 +521,7 @@ std::optional<sat::Literal> Facade::propagate() {
     return pimpl->propagate();
 }
 
-std::vector<sat::Literal> Facade::explain(sat::Literal const l) const {
+Facade::Conflict Facade::explain(sat::Literal const l) const {
     return pimpl->explain(l);
 }
 

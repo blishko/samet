@@ -24,7 +24,7 @@ struct TheoryModule::Impl {
     TheoryModule::Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     std::optional<sat::Literal> propagate() { return arithmetic_solver->propagate(); }
-    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal const l) const { return arithmetic_solver->explain(l); }
+    [[nodiscard]] TheoryModule::Conflict explain(sat::Literal const l) const { return arithmetic_solver->explain(l); }
     [[nodiscard]] std::optional<Model::Values> get_variable_values() const {
         return arithmetic_solver->get_variable_values();
     }
@@ -139,7 +139,7 @@ std::optional<sat::Literal> TheoryModule::propagate() {
     return pimpl->propagate();
 }
 
-std::vector<sat::Literal> TheoryModule::explain(sat::Literal const l) const {
+TheoryModule::Conflict TheoryModule::explain(sat::Literal const l) const {
     return pimpl->explain(l);
 }
 

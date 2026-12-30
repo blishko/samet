@@ -67,11 +67,12 @@ std::vector<sat::Literal> expect_propagation(BoundsOnOneVariable & atoms, sat::L
     while (auto const propagated = atoms.solver.propagate()) {
         if (contains(active, *propagated)) { continue; }
         EXPECT_TRUE(contains(implied, *propagated));
-        auto const reason = atoms.solver.explain(*propagated);
-        EXPECT_TRUE(contains(reason, *propagated));
-        EXPECT_TRUE(std::ranges::all_of(reason, [&](sat::Literal const r) {
-            return r == *propagated or contains(active, ~r);
+        auto const conflict = atoms.solver.explain(*propagated);
+        EXPECT_TRUE(contains(conflict.literals, ~*propagated));
+        EXPECT_TRUE(std::ranges::all_of(conflict.literals, [&](sat::Literal const r) {
+            return r == ~*propagated or contains(active, r);
         }));
+        EXPECT_EQ(conflict.coefficients.size(), conflict.literals.size());
         activate(*propagated);
     }
     for (sat::Literal const i : implied) { EXPECT_TRUE(contains(active, i)); }

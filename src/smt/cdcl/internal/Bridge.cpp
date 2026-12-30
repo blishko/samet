@@ -76,14 +76,19 @@ bool Bridge::cb_has_external_clause() {
 }
 sat::ExternalClause Bridge::cb_add_external_clause() {
     VERIFY(not conflicts.empty());
-    auto clause = std::move(conflicts.back()).literals;
+    auto clause = to_clause(std::move(conflicts.back()));
     conflicts.pop_back();
-    std::ranges::transform(clause, clause.begin(), [](sat::Literal const l) { return ~l; });
     // The clauses are theory conflicts, which the theory finds again
     return {.literals = std::move(clause), .forgettable = true};
 }
 std::vector<sat::Literal> Bridge::cb_add_reason_clause(sat::Literal const propagated_lit) {
-    return theory_module.explain(propagated_lit);
+    return to_clause(theory_module.explain(propagated_lit));
+}
+
+std::vector<sat::Literal> Bridge::to_clause(TheoryModule::Conflict conflict) {
+    auto clause = std::move(conflict.literals);
+    std::ranges::transform(clause, clause.begin(), [](sat::Literal const l) { return ~l; });
+    return clause;
 }
 
 void Bridge::notify_literals() {

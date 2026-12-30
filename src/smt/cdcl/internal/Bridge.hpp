@@ -23,6 +23,7 @@ public:
     std::vector<sat::Literal> cb_add_reason_clause(sat::Literal propagated_lit) override;
 private:
     void notify_literals();
+    [[nodiscard]] static std::vector<sat::Literal> to_clause(TheoryModule::Conflict);
 
     using dec_lev_t = uint32_t;
 

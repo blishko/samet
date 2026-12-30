@@ -16,7 +16,7 @@
 namespace samet::smt::arithmetic {
 class Facade {
 public:
-    /// Activated literals whose inequalities, multiplied by their coefficients, add up to a contradiction
+    /// Literals whose inequalities, multiplied by their coefficients, add up to a contradiction
     struct Conflict {
         std::vector<sat::Literal> literals;
         std::vector<Rational> coefficients; // One for each literal, all positive
@@ -29,12 +29,14 @@ public:
     void backtrack_to_last_checkpoint();
     Result check_satisfiability();
     PartialConflictCheckResult partial_satisfiability_check();
+    /// Returns the activated literals that make the last check fail
     Conflict get_conflict();
     std::optional<sat::Literal> decide_polarity(sat::Variable);
     /// Returns the next literal implied by an activated one, if there is one; activating it can imply more
     std::optional<sat::Literal> propagate();
-    /// Returns the reason for a literal that propagate returned; no atom may be declared in between
-    [[nodiscard]] std::vector<sat::Literal> explain(sat::Literal l) const;
+    /// Returns the conflict of the activated literals with the negation of a literal that propagate returned;
+    /// no atom may be declared in between
+    [[nodiscard]] Conflict explain(sat::Literal l) const;
     /// Values of the variables that satisfy the activated inequalities; nothing if the current values violate one
     [[nodiscard]] std::optional<Model::Values> get_variable_values() const;
     void collect_statistics(std::vector<Statistic> &) const;
