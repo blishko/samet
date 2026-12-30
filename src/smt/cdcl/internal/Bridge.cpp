@@ -8,6 +8,13 @@
 
 namespace samet::smt::cdcl::internal {
 
+namespace {
+std::vector<sat::Literal> negate_literals(std::vector<sat::Literal> literals) {
+    std::ranges::transform(literals, literals.begin(), [](sat::Literal const l) { return ~l; });
+    return literals;
+}
+} // namespace
+
 void Bridge::notify_assignment(std::vector<sat::Literal> const & lits) {
     trail.insert(trail.end(), lits.begin(), lits.end());
     notify_literals();
@@ -76,19 +83,13 @@ bool Bridge::cb_has_external_clause() {
 }
 sat::ExternalClause Bridge::cb_add_external_clause() {
     VERIFY(not conflicts.empty());
-    auto clause = to_clause(std::move(conflicts.back()));
+    auto clause = negate_literals(std::move(conflicts.back().literals));
     conflicts.pop_back();
     // The clauses are theory conflicts, which the theory finds again
     return {.literals = std::move(clause), .forgettable = true};
 }
 std::vector<sat::Literal> Bridge::cb_add_reason_clause(sat::Literal const propagated_lit) {
-    return to_clause(theory_module.explain(propagated_lit));
-}
-
-std::vector<sat::Literal> Bridge::to_clause(TheoryModule::Conflict conflict) {
-    auto clause = std::move(conflict.literals);
-    std::ranges::transform(clause, clause.begin(), [](sat::Literal const l) { return ~l; });
-    return clause;
+    return negate_literals(theory_module.explain(propagated_lit).literals);
 }
 
 void Bridge::notify_literals() {
