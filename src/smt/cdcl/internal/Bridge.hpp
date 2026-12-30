@@ -31,7 +31,7 @@ private:
     std::vector<sat::Literal> trail;
     std::vector<dec_lev_t> decision_levels;
     std::size_t next_position_to_notify{0};
-    std::vector<sat::Clause> theory_clauses;
+    std::vector<TheoryModule::Conflict> conflicts; // Not returned to the SAT solver yet
 
 };
 

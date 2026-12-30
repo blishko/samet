@@ -48,12 +48,9 @@ bool Bridge::cb_check_found_model(const std::vector<sat::Literal> & model) {
     switch (res) {
         case Result::SAT:
             return true;
-        case Result::UNSAT: {
-            auto conflict = theory_module.get_conflict().literals;
-            std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
-            theory_clauses.emplace_back(std::move(conflict));
+        case Result::UNSAT:
+            conflicts.push_back(theory_module.get_conflict());
             return false;
-        }
         default: {
             SHOULD_BE_UNREACHABLE;
         }
@@ -61,7 +58,7 @@ bool Bridge::cb_check_found_model(const std::vector<sat::Literal> & model) {
     std::unreachable();
 }
 bool Bridge::cb_has_external_clause() {
-    if (not theory_clauses.empty()) {
+    if (not conflicts.empty()) {
         return true;
     }
     if (next_position_to_notify < trail.size()) {
@@ -71,19 +68,17 @@ bool Bridge::cb_has_external_clause() {
     switch (res) {
         case PartialConflictCheckResult::CONFLICT_NOT_FOUND:
             return false;
-        case PartialConflictCheckResult::CONFLICT_FOUND: {
-            auto conflict = theory_module.get_conflict().literals;
-            std::transform(conflict.begin(), conflict.end(), conflict.begin(), [](auto & lit) { return ~lit; });
-            theory_clauses.emplace_back(std::move(conflict));
+        case PartialConflictCheckResult::CONFLICT_FOUND:
+            conflicts.push_back(theory_module.get_conflict());
             return true;
-        }
     }
     std::unreachable();
 }
 sat::ExternalClause Bridge::cb_add_external_clause() {
-    VERIFY(not theory_clauses.empty());
-    auto clause = std::move(theory_clauses.back()).as_vector_of_literals();
-    theory_clauses.pop_back();
+    VERIFY(not conflicts.empty());
+    auto clause = std::move(conflicts.back()).literals;
+    conflicts.pop_back();
+    std::ranges::transform(clause, clause.begin(), [](sat::Literal const l) { return ~l; });
     // The clauses are theory conflicts, which the theory finds again
     return {.literals = std::move(clause), .forgettable = true};
 }
