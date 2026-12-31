@@ -7,6 +7,7 @@ target_sources(libsamet
         frontend/dimacs/Parser.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
+        frontend/smt/Printing.cpp
         frontend/smt/SemanticContext.cpp
         frontend/smt/TermParser.cpp
         numbers/Integers.cpp

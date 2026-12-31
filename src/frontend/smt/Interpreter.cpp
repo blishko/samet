@@ -2,11 +2,11 @@
 
 #include "utils/Macros.hpp"
 
+#include <frontend/smt/Printing.hpp>
 #include <frontend/smt/SemanticContext.hpp>
 #include <frontend/smt/TermParser.hpp>
 #include <frontend/smt/TokenStream.hpp>
 
-#include <numbers/Rationals.hpp>
 #include <smt/Model.hpp>
 #include <smt/Statistics.hpp>
 #include <smt/cdcl/CDCL.hpp>
@@ -21,30 +21,6 @@
 namespace samet::frontend::smt {
 
 namespace {
-std::string to_smtlib(terms::type_t const type) {
-    if (type == terms::type_t::bool_type()) {
-        return "Bool";
-    } else if (type == terms::type_t::real_type()) {
-        return "Real";
-    } else {
-        TODO;
-    }
-}
-
-// SMT-LIB has no literals for negative numbers and fractions
-std::string to_smtlib(Rational const & value) {
-    auto const magnitude = std::format("{}.0", abs(value.num()).pp());
-    auto const numerator = is_negative(value) ? std::format("(- {})", magnitude) : magnitude;
-    return value.den().is_one() ? numerator : std::format("(/ {} {}.0)", numerator, value.den().pp());
-}
-
-std::string to_smtlib(terms::TermManager const & term_manager, terms::term_t const constant) {
-    if (constant == term_manager.get_true_term()) { return "true"; }
-    if (constant == term_manager.get_false_term()) { return "false"; }
-    VERIFY(term_manager.is_arithmetic_constant(constant));
-    return to_smtlib(term_manager.arithmetic_constant_value(constant));
-}
-
 class Session {
 public:
     Session(std::istream & input, std::ostream & output, std::ostream * statistics_output,
