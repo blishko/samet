@@ -1,0 +1,49 @@
+#ifndef SAMET_SMT_ALETHEPRINTING_HPP
+#define SAMET_SMT_ALETHEPRINTING_HPP
+
+#include <frontend/smt/SemanticContext.hpp>
+#include <numbers/Rationals.hpp>
+#include <terms/TermManager.hpp>
+#include <terms/TermVisitor.hpp>
+
+#include <iosfwd>
+#include <span>
+#include <string>
+#include <unordered_map>
+
+namespace samet::frontend::smt {
+
+/// The texts of the elements, separated by spaces
+std::string join(auto const & elements, auto const & to_text) {
+    std::string result;
+    for (auto const & element : elements) {
+        if (not result.empty()) { result += ' '; }
+        result += to_text(element);
+    }
+    return result;
+}
+
+/// Alethe has its own notation for the coefficients of la_generic
+std::string to_coefficient(Rational const &);
+
+/// Defines a name for each visited composite term
+class TermPrinterConfig : public terms::DefaultVisitorConfig {
+public:
+    TermPrinterConfig(std::ostream &, terms::TermManager const &, FunctionTable const &);
+
+    void visit(terms::term_t) override;
+
+    /// How to write visited terms in a step
+    [[nodiscard]] std::string text(terms::term_t) const;
+    [[nodiscard]] std::string text(std::span<terms::term_t const>) const;
+private:
+    std::ostream & output;
+    terms::TermManager const & tm;
+    std::unordered_map<terms::term_t, std::string> symbols;
+};
+
+using TermPrinter = terms::Visitor<TermPrinterConfig>;
+
+} // namespace samet::frontend::smt
+
+#endif // SAMET_SMT_ALETHEPRINTING_HPP

@@ -1,9 +1,9 @@
 #include <frontend/smt/AletheWriter.hpp>
 
+#include <frontend/smt/AlethePrinting.hpp>
 #include <frontend/smt/Printing.hpp>
 #include <numbers/Rationals.hpp>
 #include <terms/TermTypes.hpp>
-#include <terms/TermVisitor.hpp>
 #include <utils/Macros.hpp>
 
 #include <algorithm>
@@ -13,7 +13,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -23,93 +22,6 @@ using namespace samet::terms;
 using samet::smt::Proof;
 
 namespace {
-/// The texts of the elements, separated by spaces
-std::string join(auto const & elements, auto const & to_text) {
-    std::string result;
-    for (auto const & element : elements) {
-        if (not result.empty()) { result += ' '; }
-        result += to_text(element);
-    }
-    return result;
-}
-
-/// Alethe has its own notation for the coefficients of la_generic
-std::string to_coefficient(Rational const & value) {
-    return value.den().is_one() ? std::format("{}.0", value.num().pp())
-                                : std::format("{}/{}", value.num().pp(), value.den().pp());
-}
-
-std::string_view operator_of(Kind const kind) {
-    switch (kind) {
-        case Kind::OR_TERM:
-            return "or";
-        case Kind::ITE_TERM:
-            return "ite";
-        case Kind::ARITH_PRODUCT:
-            return "*";
-        case Kind::ARITH_POLY:
-            return "+";
-        case Kind::ARITH_GE_ATOM:
-            return ">=";
-        case Kind::ARITH_EQ_ATOM:
-        case Kind::ARITH_BINARY_EQ_ATOM:
-            return "=";
-        default:
-            SHOULD_BE_UNREACHABLE;
-    }
-}
-
-/// Defines a name for each visited composite term
-class TermPrinterConfig : public DefaultVisitorConfig {
-public:
-    TermPrinterConfig(std::ostream & output, TermManager const & tm, FunctionTable const & functions)
-        : output(output), tm(tm) {
-        for (auto const & [name, function] : functions) {
-            VERIFY(not name.starts_with('@')); // As the names of the terms
-            symbols.emplace(function.symbol_term, name);
-        }
-    }
-
-    void visit(term_t) override;
-
-    /// How to write visited terms in a step
-    [[nodiscard]] std::string text(term_t) const;
-    [[nodiscard]] std::string text(std::span<term_t const>) const;
-private:
-    std::ostream & output;
-    TermManager const & tm;
-    std::unordered_map<term_t, std::string> symbols;
-};
-
-void TermPrinterConfig::visit(term_t const term) {
-    auto const args = tm.get_args(term);
-    if (args.empty()) { return; }
-    auto const kind = tm.get_kind(term);
-    auto definition = std::format("{} {}", operator_of(kind), text(args));
-    if (kind == Kind::ARITH_GE_ATOM or kind == Kind::ARITH_EQ_ATOM) { definition += ' ' + to_smtlib(Rational{0}); }
-    output << std::format("(define-fun {} () {} ({}))\n", text(positive_term(term)), to_smtlib(tm.get_type(term)),
-                          definition);
-}
-
-std::string TermPrinterConfig::text(term_t const term) const {
-    if (is_negated(term)) { return std::format("(not {})", text(opposite_term(term))); }
-    switch (tm.get_kind(term)) {
-        case Kind::CONSTANT_TERM:
-        case Kind::ARITH_CONSTANT:
-            return to_smtlib(tm, term);
-        case Kind::UNINTERPRETED_TERM:
-            return std::format("|{}|", symbols.at(term));
-        default:
-            return std::format("@{}", index_of(term));
-    }
-}
-
-std::string TermPrinterConfig::text(std::span<term_t const> const terms) const {
-    return join(terms, [this](term_t const term) { return text(term); });
-}
-
-using TermPrinter = Visitor<TermPrinterConfig>;
-
 class AletheWriter {
 public:
     AletheWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions)
