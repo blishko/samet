@@ -5,6 +5,7 @@ target_sources(libsamet
         frontend/dimacs/Driver.cpp
         frontend/dimacs/LratWriter.cpp
         frontend/dimacs/Parser.cpp
+        frontend/smt/AletheWriter.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
         frontend/smt/Printing.cpp

@@ -139,6 +139,36 @@ TEST(SMT_LIB_ReservedSymbols) {
     }
 }
 
+TEST(SMT_LIB_GetProof) {
+    auto const output = run(R"(
+    (set-option :produce-proofs true)
+    (set-logic QF_LRA)
+    (declare-fun |a b| () Real)
+    (declare-fun y () Real)
+    (declare-fun p () Bool)
+    (assert (or p (= (* 2.0 |a b|) (+ y 1.0))))
+    (assert (>= (ite p |a b| y) 3.0))
+    (assert (<= |a b| 1.5))
+    (check-sat)
+    (get-proof)
+    )");
+    EXPECT_TRUE(output.starts_with("unsat\n"));
+    EXPECT_TRUE(output.contains("(step "));
+}
+
+TEST(SMT_LIB_GetProof_NoCurrentProof) {
+    for (std::string const commands : {
+             "(set-option :produce-proofs true)",
+             "(assert false)(check-sat)",
+             "(set-option :produce-proofs true)(set-option :produce-proofs false)(assert false)(check-sat)",
+             "(set-option :produce-proofs true)(check-sat)",
+             "(set-option :produce-proofs true)(assert false)(check-sat)(assert true)",
+         }) {
+        auto const output = run("(set-logic QF_LRA)" + commands + "(get-proof)");
+        EXPECT_TRUE(output.contains("error"));
+    }
+}
+
 TEST(SMT_LIB_LongDecimal) {
     std::istringstream script{R"(
     (set-logic QF_LRA)

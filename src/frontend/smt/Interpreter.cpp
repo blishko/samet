@@ -2,6 +2,7 @@
 
 #include "utils/Macros.hpp"
 
+#include <frontend/smt/AletheWriter.hpp>
 #include <frontend/smt/Printing.hpp>
 #include <frontend/smt/SemanticContext.hpp>
 #include <frontend/smt/TermParser.hpp>
@@ -38,6 +39,7 @@ private:
     void handle_assert();
     void handle_check_sat();
     void handle_get_model();
+    void handle_get_proof();
     void handle_set_info();
     void handle_set_option();
 
@@ -77,6 +79,8 @@ bool Session::execute_command() {
         handle_check_sat();
     } else if (command.text == "get-model") {
         handle_get_model();
+    } else if (command.text == "get-proof") {
+        handle_get_proof();
     } else if (command.text == "declare-fun") {
         handle_declare_fun();
     } else if (command.text == "set-logic") {
@@ -145,6 +149,16 @@ void Session::handle_get_model() {
     output << ')' << std::endl;
 }
 
+void Session::handle_get_proof() {
+    auto const proof = answer_is_current ? solver->get_proof() : std::nullopt;
+    if (not proof) {
+        output << R"((error "get-proof is allowed only in unsat mode with the option :produce-proofs"))" << std::endl;
+        return;
+    }
+    write_alethe(output, term_manager, semantic_context.declared_functions(), *proof);
+    output << std::flush;
+}
+
 void Session::handle_set_logic() {
     Token const logic_name = token_stream.expect(TokenKind::Symbol);
     if (logic_name.text == "QF_LRA") {
@@ -176,6 +190,14 @@ void Session::handle_set_info() {
 
 void Session::handle_set_option() {
     Token const keyword = token_stream.expect(TokenKind::Keyword);
+    if (keyword.text == ":produce-proofs") {
+        Token const value = token_stream.expect(TokenKind::Symbol);
+        if (value.text != "true" and value.text != "false") {
+            throw ParserError(value.location, "Expected 'true' or 'false'");
+        }
+        solver_options.produce_proof = value.text == "true";
+        return;
+    }
     Token const & next = token_stream.peek();
     // TODO: Store the provided option
     switch (next.kind) {
