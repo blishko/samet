@@ -32,6 +32,9 @@ private:
 
 class TypeTable {
 public:
+    /// Contains only Bool and Real
+    TypeTable();
+
     type_t mk_new_type(std::string name);
     type_t get_function_type(type_t range, std::span<const type_t> domain);
 private:

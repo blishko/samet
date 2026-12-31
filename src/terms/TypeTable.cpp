@@ -18,6 +18,13 @@ FunctionTypeDescriptor::FunctionTypeDescriptor(type_t range, std::span<const typ
     std::copy(domain.begin(), domain.end(), args.begin() + 1);
 }
 
+TypeTable::TypeTable() {
+    type_t const bool_type = mk_new_type("Bool");
+    type_t const real_type = mk_new_type("Real");
+    VERIFY(bool_type == type_t::bool_type());
+    VERIFY(real_type == type_t::real_type());
+}
+
 type_t TypeTable::mk_new_type(std::string name) {
     auto size = inner_table.size();
     inner_table.push_back(AtomicTypeDescriptor::make(std::move(name)));

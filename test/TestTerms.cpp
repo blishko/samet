@@ -3,6 +3,9 @@
 #include <terms/TermManager.hpp>
 #include <smt/cdcl/internal/Preprocessor.hpp> // TODO: Move to separate module
 
+#include <cstddef>
+#include <vector>
+
 using namespace samet;
 using namespace samet::terms;
 
@@ -31,6 +34,23 @@ TEST(Terms_FunctionTypes) {
     EXPECT_EQ(manager.get_type(f), sigma);
     type_t const second_sigma = manager.get_function_type(tau, {tau});
     EXPECT_EQ(sigma, second_sigma);
+}
+
+TEST(Terms_TypesAreDistinct) {
+    TermManager manager;
+    std::vector<type_t> const types{
+        type_t::bool_type(),
+        type_t::real_type(),
+        manager.mk_new_type("S"),
+        manager.mk_new_type("T"),
+        manager.get_function_type(type_t::bool_type(), {type_t::real_type()}),
+        manager.get_function_type(type_t::real_type(), {type_t::real_type()}),
+    };
+    for (std::size_t i = 0; i < types.size(); ++i) {
+        for (std::size_t j = 0; j < i; ++j) {
+            EXPECT_NEQ(types[i], types[j]);
+        }
+    }
 }
 
 TEST(Terms_Arithmetic_Division) {

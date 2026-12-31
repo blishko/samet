@@ -28,8 +28,8 @@ struct term_t {
 struct type_t {
     int32_t x;
     friend auto operator<=>(type_t, type_t) = default;
-    static type_t bool_type() { return type_t{1}; }
-    static type_t real_type() { return type_t{2}; }
+    static type_t bool_type() { return type_t{0}; }
+    static type_t real_type() { return type_t{1}; }
 };
 
 /// Helper functions for dealing with terms
