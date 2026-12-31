@@ -372,19 +372,10 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
     TODO;
 }
 
-term_t TermManager::mk_app(std::string const& name, type_t ret_type, std::span<term_t> args)
+term_t TermManager::mk_app(term_t const fnc_symbol, type_t const ret_type, std::span<term_t const> const args)
 {
-    auto fnc_symbol = get_term_by_name(name);
-    assert(fnc_symbol.has_value());
-
-    std::vector<term_t> args_with_symbol = std::vector<term_t>();
-    args_with_symbol.push_back(fnc_symbol.value());
-
-    for (auto arg : args)
-    {
-        args_with_symbol.push_back(arg);
-    }
-
+    std::vector<term_t> args_with_symbol{fnc_symbol};
+    args_with_symbol.insert(args_with_symbol.end(), args.begin(), args.end());
     return term_table->app_term(ret_type, args_with_symbol);
 }
 

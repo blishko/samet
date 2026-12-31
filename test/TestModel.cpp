@@ -56,7 +56,6 @@ TEST(SMT_Model_UnknownVariables) {
     auto const x = tm.mk_uninterpreted_constant(type_t::real_type());
     auto const y = tm.mk_uninterpreted_constant(type_t::real_type());
     auto const f = tm.mk_uninterpreted_constant(tm.get_function_type(type_t::real_type(), {type_t::real_type()}));
-    tm.set_term_name(f, "f");
     std::vector args{x};
     std::vector<std::pair<term_t, term_t>> const terms_and_defaults{
         {tm.mk_arithmetic_geq(tm.mk_arithmetic_plus(x, y), one), yes},
@@ -64,7 +63,7 @@ TEST(SMT_Model_UnknownVariables) {
         {c, no},
         {tm.mk_not(c), yes},
         {y, zero},
-        {tm.mk_app("f", type_t::real_type(), args), zero},
+        {tm.mk_app(f, type_t::real_type(), args), zero},
     };
     Model::Values const values{{b, yes}, {x, one}};
     Model rejecting_model{tm, values, Model::UnknownVariableTreatment::REJECT};
