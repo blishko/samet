@@ -1,0 +1,7 @@
+(set-option :produce-proofs true)
+(set-logic QF_LRA)
+(declare-fun x () Real)
+(declare-fun y () Real)
+(assert (let ((u (+ x 1)) (p (< x y))) (and p (> u (+ y 1)))))
+(check-sat)
+(get-proof)

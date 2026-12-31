@@ -1,0 +1,7 @@
+(set-option :produce-proofs true)
+(set-logic QF_LRA)
+(declare-fun x () Real)
+(assert (< (/ x 2) 1))
+(assert (> x 2))
+(check-sat)
+(get-proof)

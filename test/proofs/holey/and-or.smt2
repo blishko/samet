@@ -1,0 +1,7 @@
+(set-option :produce-proofs true)
+(set-logic QF_LRA)
+(declare-fun a () Bool)
+(declare-fun b () Bool)
+(assert (and a (or b (not a)) (not b)))
+(check-sat)
+(get-proof)
