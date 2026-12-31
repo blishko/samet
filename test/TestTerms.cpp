@@ -1,6 +1,7 @@
 #include "TestFramework.hpp"
 
 #include <terms/TermManager.hpp>
+#include <terms/TermVisitor.hpp>
 #include <smt/cdcl/internal/Preprocessor.hpp> // TODO: Move to separate module
 
 #include <cstddef>
@@ -241,6 +242,25 @@ TEST(Terms_Rewriting_DisjunctionCollapsesToNegatedTerm) {
     ASSERT_EQ(result.size(), 3);
     EXPECT_EQ(result[1], opposite_term(a));
     EXPECT_EQ(result[2], a);
+}
+
+TEST(Terms_VisitorVisitsEachTermOnce) {
+    struct Collector : DefaultVisitorConfig {
+        void visit(term_t const term) override { visited.push_back(term); }
+        std::vector<term_t> visited;
+    };
+    TermManager tm;
+    term_t const a = tm.mk_boolean_uninterpreted_constant();
+    term_t const b = tm.mk_boolean_uninterpreted_constant();
+    term_t const disjunction = tm.mk_binary_or(a, b);
+    Collector collector;
+    Visitor visitor(tm, collector);
+    visitor.visit(disjunction);
+    visitor.visit(disjunction);
+    visitor.visit(opposite_term(disjunction));
+    visitor.visit(a);
+    ASSERT_EQ(collector.visited.size(), 3);
+    EXPECT_EQ(collector.visited.back(), disjunction); // After its arguments
 }
 
 TEST(Terms_Preprocessor_ReturnsSubstitutions) {

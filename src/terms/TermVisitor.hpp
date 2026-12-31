@@ -25,17 +25,13 @@ public:
 
     void visit(std::span<const term_t> const roots)
     {
-        for (term_t const root : roots)
-        {
-            if (not processed.contains(index_of(root)))
-            {
-                visit(root);
-            }
-        }
+        for (term_t const root : roots) { visit(root); }
     }
 
     void visit(term_t root)
     {
+        if (processed.contains(index_of(root))) { return; }
+
         struct DFSEntry {
             explicit DFSEntry(term_t const term) : term(term) {}
             term_t term;
