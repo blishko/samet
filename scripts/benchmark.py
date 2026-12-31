@@ -44,6 +44,7 @@ STATUS_PATTERN = re.compile(r"\(set-info\s+:status\s+(sat|unsat|unknown)\s*\)")
 STATISTIC_PATTERN = re.compile(r":([\w-]+)\s+([^\s)]+)")
 DOLMEN_OPTIONS = ["--strict=false", "--check-model=true", "--report-style=minimal", "--warn=-all"]  # As in SMT-COMP
 WRONG_MODEL = "E:bad-model"  # Dolmen's message
+CARCARA_OPTIONS = ["--no-color", "--expand-let-bindings", "--apply-function-defs"]  # As samet does
 CARCARA_TIME_LIMIT = 60  # Seconds
 RESULTS = ["solved", "wrong", "unknown", "timeout", "unsupported", "error"]
 
@@ -94,8 +95,8 @@ def check_model(dolmen, path, solver_output):
 def check_proof(carcara, path, solver_output):
     """Returns carcara's verdict (valid, holey, invalid) or "not checked", and its message if there is a problem."""
     try:
-        process = subprocess.run([carcara, "check", "--no-color", "-", path], input=solver_output, capture_output=True,
-                                 text=True, errors="replace", timeout=CARCARA_TIME_LIMIT)
+        process = subprocess.run([carcara, "check", *CARCARA_OPTIONS, "-", path], input=solver_output,
+                                 capture_output=True, text=True, errors="replace", timeout=CARCARA_TIME_LIMIT)
     except subprocess.TimeoutExpired:
         return "not checked", "carcara: timeout"
     verdict = process.stdout.strip()
