@@ -157,16 +157,24 @@ TEST(SMT_LIB_GetProof) {
 }
 
 TEST(SMT_LIB_GetProof_NoCurrentProof) {
-    for (std::string const commands : {
-             "(set-option :produce-proofs true)",
+    for (std::string const script : {
+             "(set-option :produce-proofs true)(set-logic QF_LRA)",
+             "(set-logic QF_LRA)(assert false)(check-sat)",
+             "(set-option :produce-proofs true)(set-option :produce-proofs false)(set-logic QF_LRA)"
              "(assert false)(check-sat)",
-             "(set-option :produce-proofs true)(set-option :produce-proofs false)(assert false)(check-sat)",
-             "(set-option :produce-proofs true)(check-sat)",
-             "(set-option :produce-proofs true)(assert false)(check-sat)(assert true)",
+             "(set-option :produce-proofs true)(set-logic QF_LRA)(check-sat)",
+             "(set-option :produce-proofs true)(set-logic QF_LRA)(assert false)(check-sat)(assert true)",
          }) {
-        auto const output = run("(set-logic QF_LRA)" + commands + "(get-proof)");
+        auto const output = run(script + "(get-proof)");
         EXPECT_TRUE(output.contains("error"));
     }
+}
+
+TEST(SMT_LIB_ProduceProofs_OnlyAtTheStart) {
+    auto const late_option = run("(set-logic QF_LRA)(set-option :produce-proofs true)");
+    auto const early_option = run("(set-info :status unsat)(set-option :produce-proofs true)(set-logic QF_LRA)");
+    EXPECT_TRUE(late_option.contains("error"));
+    EXPECT_TRUE(early_option.empty());
 }
 
 TEST(SMT_LIB_LongDecimal) {

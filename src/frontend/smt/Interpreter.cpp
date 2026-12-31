@@ -59,6 +59,7 @@ private:
     std::vector<terms::term_t> assertions;
     std::optional<samet::smt::cdcl::CDCL> solver; // Of the last check-sat
     bool answer_is_current = false; // The assertion stack has not changed since the last check-sat
+    bool in_start_mode = true; // Of SMT-LIB: only options and information have been set so far
 };
 
 void Session::execute() {
@@ -70,6 +71,7 @@ bool Session::execute_command() {
     if (token.kind == TokenKind::End) { return false; }
     token_stream.expect(TokenKind::LParen);
     Token command = token_stream.expect(TokenKind::Symbol);
+    if (command.text != "set-option" and command.text != "set-info") { in_start_mode = false; }
     if (command.text == "assert") {
         handle_assert();
     } else if (command.text == "exit") {
@@ -194,6 +196,10 @@ void Session::handle_set_option() {
         Token const value = token_stream.expect(TokenKind::Symbol);
         if (value.text != "true" and value.text != "false") {
             throw ParserError(value.location, "Expected 'true' or 'false'");
+        }
+        if (not in_start_mode) {
+            output << R"((error "the option :produce-proofs must be set at the start of the script"))" << std::endl;
+            return;
         }
         solver_options.produce_proof = value.text == "true";
         return;
