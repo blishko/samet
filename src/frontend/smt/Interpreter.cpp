@@ -41,6 +41,7 @@ private:
     void handle_set_info();
     void handle_set_option();
 
+    Token parse_new_symbol();
     std::vector<TypedSymbol> parse_typed_var_list();
 
     void print(samet::smt::Result) const;
@@ -94,7 +95,7 @@ bool Session::execute_command() {
 }
 
 void Session::handle_declare_fun() {
-    Token symbol_name = token_stream.expect(TokenKind::Symbol);
+    Token symbol_name = parse_new_symbol();
     auto arg_types = term_parser.parse_sort_list();
     auto const return_type = term_parser.parse_sort();
     semantic_context.declare_uninterpreted_function(std::move(symbol_name.text), std::move(arg_types), return_type);
@@ -102,7 +103,7 @@ void Session::handle_declare_fun() {
 }
 
 void Session::handle_define_fun() {
-    Token const symbol_name = token_stream.expect(TokenKind::Symbol);
+    Token const symbol_name = parse_new_symbol();
     auto typed_var_list = parse_typed_var_list();
     auto const return_type = term_parser.parse_sort();
     semantic_context.push_binding_scope();
@@ -208,6 +209,14 @@ void Session::print(samet::smt::Result result) const {
         std::unreachable();
     }();
     output << answer_string << std::endl;
+}
+
+Token Session::parse_new_symbol() {
+    Token symbol = token_stream.expect(TokenKind::Symbol);
+    if (symbol.text.starts_with('@') or symbol.text.starts_with('.')) {
+        throw ParserError(symbol.location, "Symbols that start with '@' or '.' are reserved for solvers");
+    }
+    return symbol;
 }
 
 std::vector<TypedSymbol> Session::parse_typed_var_list() {

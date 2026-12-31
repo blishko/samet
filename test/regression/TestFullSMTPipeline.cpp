@@ -1,6 +1,7 @@
 #include <TestFramework.hpp>
 
 #include <frontend/smt/Interpreter.hpp>
+#include <frontend/smt/TermParser.hpp>
 
 #include <string>
 #include <sstream>
@@ -109,6 +110,32 @@ TEST(SMT_LIB_GetModel_CurrentModel) {
         std::ostringstream out;
         Interpreter{}.interpret(script, out);
         EXPECT_TRUE(out.str().contains("define-fun"));
+    }
+}
+
+namespace {
+std::string run(std::string const & script) {
+    std::istringstream input{script};
+    std::ostringstream output;
+    Interpreter{}.interpret(input, output);
+    return output.str();
+}
+} // namespace
+
+TEST(SMT_LIB_ReservedSymbols) {
+    for (std::string const command : {
+             "(declare-fun @8 () Real)",
+             "(declare-fun |@8| () Real)",
+             "(declare-fun .x () Real)",
+             "(define-fun @8 () Real 1.0)",
+         }) {
+        bool is_rejected = false;
+        try {
+            run("(set-logic QF_LRA)" + command);
+        } catch (ParserError const &) {
+            is_rejected = true;
+        }
+        EXPECT_TRUE(is_rejected);
     }
 }
 
