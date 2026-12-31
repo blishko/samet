@@ -24,7 +24,7 @@ import math
 import sys
 from collections import Counter
 
-FIXED_FIELDS = ["benchmark", "expected", "answer", "result", "cpu_time", "exit_code", "detail"]
+FIXED_FIELDS = ["benchmark", "expected", "answer", "result", "cpu_time", "exit_code", "detail", "proof"]
 RESULTS = ["solved", "wrong", "unknown", "timeout", "unsupported", "error"]
 CPU_TIME_FLOOR = 0.1  # Seconds; benchmarks solved faster are trivial, and their times are too noisy to compare
 

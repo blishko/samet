@@ -17,6 +17,10 @@ With --dolmen, the solver also prints models, and dolmen checks them. A wrong mo
 dolmen cannot check a model, the result stays the same, and the summary lists the benchmark. The CPU time includes
 computing the model, but not dolmen.
 
+With --carcara, the solver also prints proofs, and carcara checks them. A wrong proof counts as a wrong answer. If
+carcara cannot read the benchmark or takes too long, the result stays the same, and the summary lists the benchmark.
+The CPU time includes writing the proof, but not carcara. The solver does not preprocess the formulas in this mode.
+
 Example, run from the repository root:
   scripts/benchmark.py --solver build/src/samet --output results.csv benchmarks/non-incremental/QF_LRA
 
@@ -40,6 +44,7 @@ STATUS_PATTERN = re.compile(r"\(set-info\s+:status\s+(sat|unsat|unknown)\s*\)")
 STATISTIC_PATTERN = re.compile(r":([\w-]+)\s+([^\s)]+)")
 DOLMEN_OPTIONS = ["--strict=false", "--check-model=true", "--report-style=minimal", "--warn=-all"]  # As in SMT-COMP
 WRONG_MODEL = "E:bad-model"  # Dolmen's message
+CARCARA_TIME_LIMIT = 60  # Seconds
 RESULTS = ["solved", "wrong", "unknown", "timeout", "unsupported", "error"]
 
 
@@ -86,7 +91,22 @@ def check_model(dolmen, path, solver_output):
     return (process.stderr.strip().splitlines() or [f"dolmen: exit code {process.returncode}"])[-1]
 
 
-def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen):
+def check_proof(carcara, path, solver_output):
+    """Returns carcara's verdict (valid, holey, invalid) or "not checked", and its message if there is a problem."""
+    try:
+        process = subprocess.run([carcara, "check", "--no-color", "-", path], input=solver_output, capture_output=True,
+                                 text=True, errors="replace", timeout=CARCARA_TIME_LIMIT)
+    except subprocess.TimeoutExpired:
+        return "not checked", "carcara: timeout"
+    verdict = process.stdout.strip()
+    if process.returncode == 0 and verdict in ("valid", "holey"):
+        return verdict, ""
+    message = (process.stderr.strip().splitlines() or [f"carcara: exit code {process.returncode}"])[0]
+    # An error in another file is a problem with the benchmark
+    return ("invalid" if "in file <stdin>" in process.stderr else "not checked"), message
+
+
+def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen, carcara):
     """Runs the solver on one benchmark. Must run in a single-threaded process, one benchmark at a time."""
 
     def set_limits():
@@ -96,9 +116,12 @@ def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen):
         resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
 
     solver_input, script = path, None
-    if dolmen:
+    if dolmen or carcara:
         solver_input = "/dev/stdin"
-        script = path.read_text(errors="replace").replace("(check-sat)", "(check-sat)(get-model)")
+        query = "(get-model)" if dolmen else "(get-proof)"
+        script = path.read_text(errors="replace").replace("(check-sat)", "(check-sat)" + query)
+    if carcara:
+        script = "(set-option :produce-proofs true)" + script
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     try:
         process = subprocess.run([solver, "--stats", solver_input], input=script, capture_output=True, text=True,
@@ -117,13 +140,19 @@ def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen):
             statistics.update(STATISTIC_PATTERN.findall(line))
         elif line.strip():
             details.append(line.strip())
-    answer = stdout.partition("(")[0].strip()  # Without the model
+    answer = stdout.partition("(")[0].strip()  # Without the model or proof
     expected = expected_status(path)
     result = classify(expected, answer, returncode, stderr, timed_out)
     detail = details[-1][:200] if details else ""  # E.g., where a missing implementation is
     if dolmen and answer == "sat" and result == "solved":
         detail = check_model(dolmen, path, stdout)
         if detail == WRONG_MODEL:
+            result = "wrong"
+    proof = {}
+    if carcara and answer == "unsat" and result == "solved":
+        verdict, detail = check_proof(carcara, path, stdout)
+        proof = {"proof": verdict}
+        if verdict == "invalid":
             result = "wrong"
     return {
         "benchmark": str(path),
@@ -133,6 +162,7 @@ def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen):
         "cpu_time": round(cpu_time, 3),
         "exit_code": returncode,
         "detail": detail,
+        **proof,
         **statistics,
     }
 
@@ -152,7 +182,9 @@ def main():
     parser.add_argument("--cpu-limit", type=int, default=10, help="CPU seconds per benchmark (default: 10)")
     parser.add_argument("--memory-limit", type=int, default=2048, help="MiB per benchmark (default: 2048)")
     parser.add_argument("--jobs", type=int, default=3, help="benchmarks run in parallel (default: 3)")
-    parser.add_argument("--dolmen", type=pathlib.Path, help="the dolmen binary, to check the models of sat answers")
+    checkers = parser.add_mutually_exclusive_group()
+    checkers.add_argument("--dolmen", type=pathlib.Path, help="the dolmen binary, to check the models of sat answers")
+    checkers.add_argument("--carcara", type=pathlib.Path, help="the carcara binary, to check the proofs of unsat")
     args = parser.parse_args()
 
     benchmarks = collect_benchmarks(args.benchmarks)
@@ -163,13 +195,15 @@ def main():
         sys.exit(f"{len(missing)} benchmarks are not files, e.g., {missing[0]}")
     solver = args.solver.resolve()
     dolmen = args.dolmen.resolve() if args.dolmen else None
-    for binary in filter(None, (solver, dolmen)):
+    carcara = args.carcara.resolve() if args.carcara else None
+    for binary in filter(None, (solver, dolmen, carcara)):
         if not (binary.is_file() and os.access(binary, os.X_OK)):
             sys.exit(f"Not an executable file: {binary}")
     results = []
     with (open(args.output, "w", newline="") as output,
           concurrent.futures.ProcessPoolExecutor(max_workers=args.jobs) as executor):
-        futures = [executor.submit(run_benchmark, solver, path, args.cpu_limit, args.memory_limit * 1024 * 1024, dolmen)
+        futures = [executor.submit(run_benchmark, solver, path, args.cpu_limit, args.memory_limit * 1024 * 1024, dolmen,
+                                   carcara)
                    for path in benchmarks]
         for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
             result = future.result()
@@ -185,6 +219,12 @@ def main():
                            if result["answer"] == "sat" and result["result"] == "solved" and result["detail"])
         for benchmark in unchecked:
             print(f"MODEL NOT CHECKED: {benchmark}")
+    if carcara:
+        proofs = Counter(result["proof"] for result in results if "proof" in result)
+        print("Proofs: " + ", ".join(f"{verdict} {count}" for verdict, count in sorted(proofs.items())))
+        for result in sorted(results, key=lambda result: result["benchmark"]):
+            if result.get("proof") == "not checked":
+                print(f"PROOF NOT CHECKED: {result['benchmark']} ({result['detail']})")
     wrong = sorted(result["benchmark"] for result in results if result["result"] == "wrong")
     for benchmark in wrong:
         print(f"WRONG: {benchmark}")
