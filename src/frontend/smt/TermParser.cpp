@@ -11,13 +11,13 @@ namespace {
 
 struct LetBinding {
     std::string name;
-    std::optional<term_t> value;
+    std::optional<ParsedTerm> value;
 };
 
 struct Stack {
     struct ApplicationFrame {
         OpInfo op_info;
-        std::vector<term_t> arguments;
+        std::vector<ParsedTerm> arguments;
     };
 
     struct LetFrame {
@@ -41,14 +41,14 @@ struct Stack {
 
 } // namespace
 
-term_t TermParser::parse_term() {
+ParsedTerm TermParser::parse_term() {
     struct Context {
         explicit Context(TokenStream & token_stream, SemanticContext & semantic_context)
             : token_stream(token_stream), semantic_context(semantic_context) {}
         [[nodiscard]]
         bool has_reduction() const { return reduction.has_value(); }
         [[nodiscard]]
-        term_t consume_reduction() { return std::exchange(reduction, std::nullopt).value(); }
+        ParsedTerm consume_reduction() { return std::exchange(reduction, std::nullopt).value(); }
         [[nodiscard]]
         bool has_unfinished_frame() const { return not ctx_stack.is_empty(); }
 
@@ -99,7 +99,7 @@ term_t TermParser::parse_term() {
             VERIFY(std::holds_alternative<Stack::ApplicationFrame>(current_frame));
             auto & app_frame = std::get<Stack::ApplicationFrame>(current_frame);
             token_stream.expect(TokenKind::RParen);
-            reduction = semantic_context.resolve_term(app_frame.op_info.name, std::move(app_frame.arguments));
+            reduction = semantic_context.resolve_term(app_frame.op_info.name, app_frame.arguments);
         }
 
         void reduce_symbol() {
@@ -142,7 +142,7 @@ term_t TermParser::parse_term() {
         }
 
         Stack ctx_stack;
-        std::optional<term_t> reduction{};
+        std::optional<ParsedTerm> reduction{};
         TokenStream & token_stream;
         SemanticContext & semantic_context;
     };

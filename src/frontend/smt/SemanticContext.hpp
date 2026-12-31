@@ -1,26 +1,28 @@
 #ifndef SAMET_PARSERCONTEXT_HPP
 #define SAMET_PARSERCONTEXT_HPP
 
+#include <frontend/smt/OriginalTerms.hpp>
 #include <terms/TermManager.hpp>
 
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace samet::frontend::smt {
 
 class LetBinder {
-    terms::term_t current_value;
-    std::vector<terms::term_t> shadowed_values;
+    ParsedTerm current_value;
+    std::vector<ParsedTerm> shadowed_values;
 public:
-    explicit LetBinder(terms::term_t const t) : current_value(t) {}
+    explicit LetBinder(ParsedTerm const t) : current_value(t) {}
     LetBinder(LetBinder const &) = delete;
     LetBinder & operator=(LetBinder const &) = delete;
     LetBinder(LetBinder &&) = default;
     LetBinder & operator=(LetBinder &&) = default;
-    terms::term_t get_value() const { return current_value; }
+    ParsedTerm get_value() const { return current_value; }
     bool has_shadow_value() const { return not shadowed_values.empty(); }
     void restore_shadowed_value() { current_value = shadowed_values.back(); shadowed_values.pop_back(); }
-    void add_value(terms::term_t const val) {
+    void add_value(ParsedTerm const val) {
         shadowed_values.push_back(current_value);
         current_value = val;
     }
@@ -28,7 +30,7 @@ public:
 
 class LetRecords {
 public:
-    std::optional<terms::term_t> get(std::string const & let_symbol) const {
+    std::optional<ParsedTerm> get(std::string const & let_symbol) const {
         auto const it = let_binders.find(let_symbol);
         if (it != let_binders.end()) {
             return it->second.get_value();
@@ -53,7 +55,7 @@ public:
         }
     }
 
-    void add_binding(std::string name, terms::term_t const term) {
+    void add_binding(std::string name, ParsedTerm const term) {
         if (not this->has(name)) {
             let_binders.insert({name, LetBinder(term)});
         } else {
@@ -79,7 +81,7 @@ struct FunctionTemplate {
     std::string name;
     std::vector<terms::term_t> args;
     terms::type_t return_type;
-    terms::term_t body;
+    ParsedTerm body;
 };
 
 struct FunctionDeclaration {
@@ -133,6 +135,13 @@ class SemanticContext {
 public:
     explicit SemanticContext(terms::TermManager & term_manager) : term_manager(term_manager) {}
 
+    /// Off by default. Can change only before the first term is parsed.
+    void record_original_terms(bool const enable) {
+        original_terms = enable ? std::make_unique<OriginalTerms>(term_manager) : nullptr;
+    }
+    /// Null if original terms are not recorded
+    [[nodiscard]] OriginalTerms * get_original_terms() { return original_terms.get(); }
+
     template<typename Range, typename P1, typename P2>
     void push_let_bindings(Range && bindings, P1 get_name, P2 get_term) {
         let_records.push_frame();
@@ -142,9 +151,9 @@ public:
     }
     void pop_let_bindings() { let_records.pop_frame(); }
 
-    terms::term_t resolve_term(std::string const& name, std::vector<terms::term_t> && args);
+    ParsedTerm resolve_term(std::string const& name, std::span<ParsedTerm const> args);
 
-    terms::term_t get_term_for_symbol(std::string const& symbol);
+    ParsedTerm get_term_for_symbol(std::string const& symbol);
 
     terms::type_t get_type_for_symbol(std::string const& symbol);
 
@@ -153,15 +162,15 @@ public:
     /// Without functions from define-fun
     [[nodiscard]] FunctionTable const & declared_functions() const { return function_table; }
 
-    terms::term_t mk_numeral(std::string const& numeric_string);
-    terms::term_t mk_decimal(std::string const& decimal_string);
+    ParsedTerm mk_numeral(std::string const& numeric_string);
+    ParsedTerm mk_decimal(std::string const& decimal_string);
 
     void push_binding_scope() { let_records.push_frame(); }
     void pop_binding_scope() { let_records.pop_frame(); }
 
     std::vector<terms::term_t> bind_vars(std::span<TypedSymbol> sorted_vars);
 
-    void store_defined_fun(std::string const& name, terms::term_t const definition, std::vector<terms::term_t> && formal_args, terms::type_t const ret_sort) {
+    void store_defined_fun(std::string const& name, ParsedTerm const definition, std::vector<terms::term_t> && formal_args, terms::type_t const ret_sort) {
         function_templates.insert(name, FunctionTemplate{.name = name, .args = std::move(formal_args), .return_type = ret_sort, .body = definition});
     }
 
@@ -169,11 +178,12 @@ public:
 private:
     LetRecords let_records;
     terms::TermManager & term_manager;
+    std::unique_ptr<OriginalTerms> original_terms; // Null if they are not recorded
     SortTable sort_table;
     FunctionTable function_table;
     FunctionTemplates function_templates;
 
-    terms::term_t resolve_defined_function(std::string const& name, std::span<terms::term_t> args);
+    ParsedTerm resolve_defined_function(std::string const& name, std::span<ParsedTerm const> args);
 };
 } // namespace samet::frontend::smt
 

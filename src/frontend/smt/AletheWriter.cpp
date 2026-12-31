@@ -23,8 +23,10 @@ using samet::smt::Proof;
 namespace {
 class AletheWriter {
 public:
-    AletheWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions)
-        : output(output), tm(tm), config(output, tm, functions), term_printer(tm, config) {}
+    AletheWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                 OriginalTerms const & original_terms)
+        : output(output), tm(tm), original_terms(original_terms), config(output, tm, functions, original_terms),
+          term_printer(tm, config) {}
 
     void write(Proof const &);
 private:
@@ -32,6 +34,7 @@ private:
 
     /// The text of the rule includes its premises and arguments
     void write_step(std::string_view name, std::string_view literals, std::string_view rule);
+    void write_assumptions(Proof const &);
     void write_input_clause(std::string const & name, Proof::InputClause const &);
 
     // These write a clause that is true by the meaning of the term
@@ -40,6 +43,11 @@ private:
     void write_equality_definition(std::string const & name, Clause const &, term_t equality_term);
     void write_ite_definition(std::string const & name, Clause const &, term_t ite);
 
+    /// Gives each composite subterm a name with define-fun, unless it already has one
+    void define(term_t const term) { term_printer.visit(term); }
+    void define(std::span<term_t const> const terms) { term_printer.visit(terms); }
+
+    /// How to write a term after define, such as @7, (not @7), |x| or 3/2
     [[nodiscard]] std::string text(term_t const term) const { return config.text(term); }
     [[nodiscard]] std::string text(std::span<term_t const> const terms) const { return config.text(terms); }
 
@@ -48,6 +56,7 @@ private:
 
     std::ostream & output;
     TermManager const & tm;
+    OriginalTerms const & original_terms;
     TermPrinterConfig config;
     TermPrinter term_printer;
 };
@@ -63,8 +72,9 @@ std::string step_name(std::size_t const index) {
 }
 
 void AletheWriter::write(Proof const & proof) {
+    write_assumptions(proof);
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
-        term_printer.visit(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
+        define(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
         if (auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i])) {
             write_input_clause(step_name(i), *input);
             continue;
@@ -80,9 +90,22 @@ void AletheWriter::write_step(std::string_view const name, std::string_view cons
     output << std::format("(step {} (cl {}) :rule {})\n", name, literals, rule);
 }
 
+/// Alethe requires them at the beginning
+void AletheWriter::write_assumptions(Proof const & proof) {
+    for (std::size_t i = 0; i < proof.steps.size(); ++i) {
+        auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i]);
+        auto const * const assertion = input ? std::get_if<Proof::Assertion>(&input->origin) : nullptr;
+        if (not assertion) { continue; }
+        term_t const original = original_terms.assertion(assertion->index);
+        VERIFY(input->clause == Clause{original_terms.normal_form(original)});
+        define(original);
+        output << std::format("(assume {}.1 {})\n", step_name(i), text(original));
+    }
+}
+
 void AletheWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
     if (std::holds_alternative<Proof::Assertion>(input.origin)) {
-        write_step(name, text(input.clause), "hole");
+        write_step(name, text(input.clause), std::format("hole :premises ({}.1)", name));
     } else if (auto const * const farkas = std::get_if<Proof::Farkas>(&input.origin)) {
         write_step(name, text(input.clause),
                    std::format("la_generic :args ({})", join(farkas->coefficients, to_alethe)));
@@ -198,9 +221,10 @@ Rational AletheWriter::factor_of(term_t const atom, term_t const lhs) const {
 }
 } // namespace
 
-void write_alethe(std::ostream & output, TermManager const & tm, FunctionTable const & functions, Proof const & proof) {
+void write_alethe(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                  OriginalTerms const & original_terms, Proof const & proof) {
     output << "(\n";
-    AletheWriter{output, tm, functions}.write(proof);
+    AletheWriter{output, tm, functions, original_terms}.write(proof);
     output << ")\n";
 }
 

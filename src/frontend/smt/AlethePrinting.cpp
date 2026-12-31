@@ -41,19 +41,23 @@ std::string to_alethe(Rational const & value) {
                                 : std::format("{}/{}", value.num().pp(), value.den().pp());
 }
 
-TermPrinterConfig::TermPrinterConfig(std::ostream & output, TermManager const & tm, FunctionTable const & functions)
+TermPrinterConfig::TermPrinterConfig(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                                     OriginalTerms const & original_terms)
     : output(output), tm(tm) {
     for (auto const & [name, function] : functions) {
         VERIFY(not name.starts_with('@')); // As the names of the terms
-        symbols.emplace(function.symbol_term, name);
+        symbols.emplace(function.symbol_term, std::format("|{}|", name));
     }
+    for (auto const & [name, symbol] : original_terms.operator_symbols()) { symbols.emplace(symbol, name); }
 }
 
 void TermPrinterConfig::visit(term_t const term) {
     auto const args = tm.get_args(term);
     if (args.empty()) { return; }
     auto const kind = tm.get_kind(term);
-    auto definition = std::format("{} {}", operator_of(kind), text(args));
+    std::string_view const op =
+        kind == Kind::APP_TERM ? std::string_view{symbols.at(tm.get_fnc_symbol(term))} : operator_of(kind);
+    auto definition = std::format("{} {}", op, text(args));
     if (kind == Kind::ARITH_GE_ATOM or kind == Kind::ARITH_EQ_ATOM) { definition += ' ' + to_alethe(Rational{0}); }
     output << std::format("(define-fun {} () {} ({}))\n", text(positive_term(term)), to_smtlib(tm.get_type(term)),
                           definition);
@@ -67,7 +71,10 @@ std::string TermPrinterConfig::text(term_t const term) const {
         case Kind::ARITH_CONSTANT:
             return to_alethe(tm.arithmetic_constant_value(term));
         case Kind::UNINTERPRETED_TERM:
-            return std::format("|{}|", symbols.at(term));
+            return symbols.at(term);
+        case Kind::APP_TERM:
+            if (tm.get_args(term).empty()) { return symbols.at(tm.get_fnc_symbol(term)); }
+            [[fallthrough]];
         default:
             return std::format("@{}", index_of(term));
     }

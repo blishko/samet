@@ -28,7 +28,9 @@ public:
             samet::smt::cdcl::SolverOptions const solver_options)
         : input(input), output(output), statistics_output(statistics_output), solver_options(solver_options),
           term_manager(), token_stream(Lexer(input)), semantic_context(term_manager),
-          term_parser(token_stream, semantic_context) {}
+          term_parser(token_stream, semantic_context) {
+        semantic_context.record_original_terms(solver_options.produce_proof);
+    }
     void execute();
 private:
     bool execute_command();
@@ -114,15 +116,16 @@ void Session::handle_define_fun() {
     auto const return_type = term_parser.parse_sort();
     semantic_context.push_binding_scope();
     auto bound_vars = semantic_context.bind_vars(typed_var_list);
-    terms::term_t const function_body = term_parser.parse_term();
+    ParsedTerm const function_body = term_parser.parse_term();
     semantic_context.pop_binding_scope();
     semantic_context.store_defined_fun(symbol_name.text, function_body, std::move(bound_vars), return_type);
     answer_is_current = false;
 }
 
 void Session::handle_assert() {
-    terms::term_t const fla = term_parser.parse_term();
-    assertions.push_back(fla);
+    ParsedTerm const fla = term_parser.parse_term();
+    if (auto * const original_terms = semantic_context.get_original_terms()) { original_terms->record_assertion(fla); }
+    assertions.push_back(fla.normal_form);
     answer_is_current = false;
 }
 
@@ -157,7 +160,9 @@ void Session::handle_get_proof() {
         output << R"((error "get-proof is allowed only in unsat mode with the option :produce-proofs"))" << std::endl;
         return;
     }
-    write_alethe(output, term_manager, semantic_context.declared_functions(), *proof);
+    auto const * const original_terms = semantic_context.get_original_terms();
+    VERIFY(original_terms); // Recorded whenever the solver produces proofs
+    write_alethe(output, term_manager, semantic_context.declared_functions(), *original_terms, *proof);
     output << std::flush;
 }
 
@@ -202,6 +207,7 @@ void Session::handle_set_option() {
             return;
         }
         solver_options.produce_proof = value.text == "true";
+        semantic_context.record_original_terms(solver_options.produce_proof);
         return;
     }
     Token const & next = token_stream.peek();

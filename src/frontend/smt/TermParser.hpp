@@ -34,7 +34,7 @@ public:
     explicit TermParser(TokenStream & token_stream, SemanticContext & ctx)
         : token_stream(token_stream), semantic_context(ctx) {}
 
-    terms::term_t parse_term();
+    ParsedTerm parse_term();
     terms::type_t parse_sort();
     std::vector<terms::type_t> parse_sort_list();
 private:

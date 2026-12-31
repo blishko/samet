@@ -9,6 +9,7 @@ target_sources(libsamet
         frontend/smt/AletheWriter.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
+        frontend/smt/OriginalTerms.cpp
         frontend/smt/Printing.cpp
         frontend/smt/SemanticContext.cpp
         frontend/smt/TermParser.cpp

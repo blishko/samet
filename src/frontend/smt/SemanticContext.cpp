@@ -36,40 +36,52 @@ void FunctionTemplates::insert(std::string const & name, FunctionTemplate && tem
     VERIFY(inserted);
 }
 
-terms::term_t SemanticContext::mk_numeral(std::string const & numeric_string) {
-    return term_manager.mk_integer_constant(numeric_string);
+ParsedTerm SemanticContext::mk_numeral(std::string const & numeric_string) {
+    terms::term_t const number = term_manager.mk_integer_constant(numeric_string);
+    return {.normal_form = number, .original = number};
 }
 
-terms::term_t SemanticContext::mk_decimal(std::string const & decimal_string) {
-    return term_manager.mk_rational_constant(decimal_string);
+ParsedTerm SemanticContext::mk_decimal(std::string const & decimal_string) {
+    terms::term_t const number = term_manager.mk_rational_constant(decimal_string);
+    return {.normal_form = number, .original = number};
 }
 
-terms::term_t SemanticContext::resolve_term(std::string const & name, std::vector<terms::term_t> && args) {
+ParsedTerm SemanticContext::resolve_term(std::string const & name, std::span<ParsedTerm const> const args) {
     if (function_table.contains(name)) {
         auto const & fun = function_table.get(name);
         if (args.empty()) {
-            return fun.symbol_term;
+            return {.normal_form = fun.symbol_term, .original = fun.symbol_term};
         }
         TODO;
     }
     if (function_templates.has(name)) {
         return resolve_defined_function(name, args);
     }
-    return term_manager.mk_term(name, args);
+    std::vector<terms::term_t> normal_args;
+    normal_args.reserve(args.size());
+    for (ParsedTerm const & arg : args) { normal_args.push_back(arg.normal_form); }
+    ParsedTerm term{.normal_form = term_manager.mk_term(name, normal_args)};
+    if (original_terms) { term.original = original_terms->record_application(name, args, term.normal_form); }
+    return term;
 }
 
-terms::term_t SemanticContext::get_term_for_symbol(std::string const & symbol) {
+ParsedTerm SemanticContext::get_term_for_symbol(std::string const & symbol) {
     // first check local context
     if (auto const maybe_term = let_records.get(symbol)) {
         return maybe_term.value();
     }
     // check built-in symbols
     // TODO: Make an abstraction?
-    if (symbol == "true"sv) { return term_manager.get_true_term(); }
-    if (symbol == "false"sv) { return term_manager.get_false_term(); }
+    if (symbol == "true"sv or symbol == "false"sv) {
+        ParsedTerm term{.normal_form =
+                            symbol == "true"sv ? term_manager.get_true_term() : term_manager.get_false_term()};
+        if (original_terms) { term.original = original_terms->record_application(symbol, {}, term.normal_form); }
+        return term;
+    }
     // check declared identifiers
     if (function_table.contains(symbol)) {
-        return function_table.get(symbol).symbol_term;
+        terms::term_t const constant = function_table.get(symbol).symbol_term;
+        return {.normal_form = constant, .original = constant};
     }
     // check defined functions with no arguments
     if (function_templates.has(symbol)) {
@@ -108,13 +120,13 @@ std::vector<terms::term_t> SemanticContext::bind_vars(std::span<TypedSymbol> con
     for (auto && [name, type] : sorted_vars)
     {
         terms::term_t var = term_manager.mk_uninterpreted_constant(type);
-        let_records.add_binding(name, var);
+        let_records.add_binding(name, {.normal_form = var, .original = var});
         ret.push_back(var);
     }
     return ret;
 }
 
-terms::term_t SemanticContext::resolve_defined_function(std::string const & name, std::span<terms::term_t> args) {
+ParsedTerm SemanticContext::resolve_defined_function(std::string const & name, std::span<ParsedTerm const> args) {
     TODO;
 }
 

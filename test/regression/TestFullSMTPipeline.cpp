@@ -153,6 +153,7 @@ TEST(SMT_LIB_GetProof) {
     (get-proof)
     )");
     EXPECT_TRUE(output.starts_with("unsat\n"));
+    EXPECT_TRUE(output.contains("(assume "));
     EXPECT_TRUE(output.contains("(step "));
 }
 

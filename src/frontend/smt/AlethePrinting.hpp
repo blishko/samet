@@ -1,6 +1,7 @@
 #ifndef SAMET_SMT_ALETHEPRINTING_HPP
 #define SAMET_SMT_ALETHEPRINTING_HPP
 
+#include <frontend/smt/OriginalTerms.hpp>
 #include <frontend/smt/SemanticContext.hpp>
 #include <numbers/Rationals.hpp>
 #include <terms/TermManager.hpp>
@@ -29,7 +30,7 @@ std::string to_alethe(Rational const &);
 /// Defines a name for each visited composite term
 class TermPrinterConfig : public terms::DefaultVisitorConfig {
 public:
-    TermPrinterConfig(std::ostream &, terms::TermManager const &, FunctionTable const &);
+    TermPrinterConfig(std::ostream &, terms::TermManager const &, FunctionTable const &, OriginalTerms const &);
 
     void visit(terms::term_t) override;
 
@@ -39,7 +40,7 @@ public:
 private:
     std::ostream & output;
     terms::TermManager const & tm;
-    std::unordered_map<terms::term_t, std::string> symbols;
+    std::unordered_map<terms::term_t, std::string> symbols; // How to write declared functions and operators
 };
 
 using TermPrinter = terms::Visitor<TermPrinterConfig>;
