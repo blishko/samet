@@ -36,7 +36,7 @@ std::string_view operator_of(Kind const kind) {
 }
 } // namespace
 
-std::string to_coefficient(Rational const & value) {
+std::string to_alethe(Rational const & value) {
     return value.den().is_one() ? std::format("{}.0", value.num().pp())
                                 : std::format("{}/{}", value.num().pp(), value.den().pp());
 }
@@ -54,7 +54,7 @@ void TermPrinterConfig::visit(term_t const term) {
     if (args.empty()) { return; }
     auto const kind = tm.get_kind(term);
     auto definition = std::format("{} {}", operator_of(kind), text(args));
-    if (kind == Kind::ARITH_GE_ATOM or kind == Kind::ARITH_EQ_ATOM) { definition += ' ' + to_smtlib(Rational{0}); }
+    if (kind == Kind::ARITH_GE_ATOM or kind == Kind::ARITH_EQ_ATOM) { definition += ' ' + to_alethe(Rational{0}); }
     output << std::format("(define-fun {} () {} ({}))\n", text(positive_term(term)), to_smtlib(tm.get_type(term)),
                           definition);
 }
@@ -63,8 +63,9 @@ std::string TermPrinterConfig::text(term_t const term) const {
     if (is_negated(term)) { return std::format("(not {})", text(opposite_term(term))); }
     switch (tm.get_kind(term)) {
         case Kind::CONSTANT_TERM:
-        case Kind::ARITH_CONSTANT:
             return to_smtlib(tm, term);
+        case Kind::ARITH_CONSTANT:
+            return to_alethe(tm.arithmetic_constant_value(term));
         case Kind::UNINTERPRETED_TERM:
             return std::format("|{}|", symbols.at(term));
         default:

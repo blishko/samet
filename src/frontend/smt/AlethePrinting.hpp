@@ -23,8 +23,8 @@ std::string join(auto const & elements, auto const & to_text) {
     return result;
 }
 
-/// Alethe has its own notation for the coefficients of la_generic
-std::string to_coefficient(Rational const &);
+/// Alethe has its own notation for numbers, such as 2.0 and -3/2
+std::string to_alethe(Rational const &);
 
 /// Defines a name for each visited composite term
 class TermPrinterConfig : public terms::DefaultVisitorConfig {

@@ -1,7 +1,6 @@
 #include <frontend/smt/AletheWriter.hpp>
 
 #include <frontend/smt/AlethePrinting.hpp>
-#include <frontend/smt/Printing.hpp>
 #include <numbers/Rationals.hpp>
 #include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
@@ -86,7 +85,7 @@ void AletheWriter::write_input_clause(std::string const & name, Proof::InputClau
         write_step(name, text(input.clause), "hole");
     } else if (auto const * const farkas = std::get_if<Proof::Farkas>(&input.origin)) {
         write_step(name, text(input.clause),
-                   std::format("la_generic :args ({})", join(farkas->coefficients, to_coefficient)));
+                   std::format("la_generic :args ({})", join(farkas->coefficients, to_alethe)));
     } else {
         write_definition(name, input.clause, std::get<Proof::Definition>(input.origin).term);
     }
@@ -133,11 +132,11 @@ void AletheWriter::write_equality_definition(std::string const & name, Clause co
     if (std::ranges::contains(clause, opposite_term(equality_term))) {
         term_t const atom = other_literal(clause, opposite_term(equality_term));
         write_step(name, std::format("(not {}) {}", equality, text(atom)),
-                   std::format("la_generic :args ({} 1.0)", to_coefficient(factor_of(atom, args[0]))));
+                   std::format("la_generic :args ({} 1.0)", to_alethe(factor_of(atom, args[0]))));
         return;
     }
     auto const lhs = text(args[0]);
-    auto const rhs = args.size() == 2 ? text(args[1]) : to_smtlib(Rational{0});
+    auto const rhs = args.size() == 2 ? text(args[1]) : to_alethe(Rational{0});
     auto const leq = std::format("(<= {} {})", lhs, rhs);
     auto const geq = std::format("(<= {} {})", rhs, lhs);
     auto const split = std::format("{} (not {}) (not {})", equality, leq, geq);
@@ -148,7 +147,7 @@ void AletheWriter::write_equality_definition(std::string const & name, Clause co
         auto const factor = factor_of(opposite_term(literal), args[0]);
         bool const is_leq = is_negative(factor);
         write_step(name + (is_leq ? ".3" : ".4"), std::format("{} {}", text(literal), is_leq ? leq : geq),
-                   std::format("la_generic :args (1.0 {})", to_coefficient(abs(factor))));
+                   std::format("la_generic :args (1.0 {})", to_alethe(abs(factor))));
     }
     write_step(name, text(clause), std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
 }
@@ -176,7 +175,7 @@ void AletheWriter::write_ite_definition(std::string const & name, Clause const &
     write_step(name + ".5", std::format("(not {}) {} {}", branches, text(condition_literal), branch_equality),
                is_then_branch ? "ite_pos2" : "ite_pos1");
     write_step(name + ".6", std::format("(not {}) {}", branch_equality, text(atom)),
-               std::format("la_generic :args ({} 1.0)", to_coefficient(factor_of(atom, ite))));
+               std::format("la_generic :args ({} 1.0)", to_alethe(factor_of(atom, ite))));
     write_step(name, text(clause), std::format("resolution :premises ({0}.6 {0}.5 {0}.4 {0}.2 {0}.3)", name));
 }
 
