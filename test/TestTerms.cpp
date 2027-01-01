@@ -107,6 +107,22 @@ TEST(Terms_Ite_BasicChecks) {
     EXPECT_TRUE(manager.is_ite(ite));
 }
 
+TEST(Terms_Ite_SameConditionInBranch) {
+    TermManager manager;
+    auto const x = manager.mk_uninterpreted_constant(type_t::real_type());
+    auto const y = manager.mk_uninterpreted_constant(type_t::real_type());
+    auto const z = manager.mk_uninterpreted_constant(type_t::real_type());
+    auto const b = manager.mk_uninterpreted_constant(type_t::bool_type());
+
+    auto const x_or_y = manager.mk_ite(b, x, y);
+    auto const x_or_z = manager.mk_ite(b, x, z);
+    auto const z_or_y = manager.mk_ite(b, z, y);
+    EXPECT_EQ(manager.mk_ite(b, x_or_y, z), x_or_z);
+    EXPECT_EQ(manager.mk_ite(b, z, x_or_y), z_or_y);
+    EXPECT_EQ(manager.mk_ite(opposite_term(b), x_or_y, z), manager.mk_ite(b, z, y));
+    EXPECT_EQ(manager.mk_ite(b, x_or_y, y), x_or_y);
+    EXPECT_EQ(manager.mk_ite(b, x_or_z, x), x);
+}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
 ///                                 Rewriting

@@ -789,13 +789,16 @@ term_t TermManager::mk_arithmetic_ite(term_t c, term_t t, term_t e)
 {
     if (c == TermTable::true_term) return t;
     if (c == TermTable::false_term) return e;
-    if (t == e) return t;
 
     if (is_negated(c))
     {
         c = opposite_term(c);
         std::swap(t, e);
     }
+    // An ite with the same condition inside a branch is one of its own branches there
+    if (is_ite(t) and get_args(t)[0] == c) { t = get_args(t)[1]; }
+    if (is_ite(e) and get_args(e)[0] == c) { e = get_args(e)[2]; }
+    if (t == e) return t;
 
     return term_table->arithmetic_ite(c, t, e);
 }
