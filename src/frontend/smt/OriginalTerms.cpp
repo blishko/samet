@@ -1,6 +1,10 @@
 #include <frontend/smt/OriginalTerms.hpp>
 
+#include <frontend/smt/Printing.hpp>
+#include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
+
+#include <algorithm>
 
 namespace samet::frontend::smt {
 
@@ -13,12 +17,31 @@ term_t OriginalTerms::record_application(std::string const & op, std::span<Parse
         VERIFY(arg.original and this->normal_form(*arg.original) == arg.normal_form);
         original_args.push_back(*arg.original);
     }
+    if (is_unchanged(op, original_args, normal_form)) { return normal_form; }
     auto const [it, is_new] = operators.try_emplace(op);
     if (is_new) { it->second = term_manager.mk_uninterpreted_constant(operator_type); }
     term_t const original = term_manager.mk_app(it->second, term_manager.get_type(normal_form), original_args);
     auto const [recorded, _] = normal_forms.emplace(original, normal_form);
     VERIFY(recorded->second == normal_form);
     return original;
+}
+
+bool OriginalTerms::is_unchanged(std::string const & op, std::span<term_t const> const original_args,
+                                 term_t const normal_form) const {
+    auto const args = term_manager.get_args(normal_form);
+    if (args.empty() or is_negated(normal_form)) { return false; }
+    // As written, not is an operator, but in the normal form, it is the sign of an argument
+    auto const is_same = [&](term_t const original, term_t const arg) {
+        if (not is_negated(arg)) { return original == arg; }
+        return is_negation(original) and term_manager.get_args(original).front() == opposite_term(arg);
+    };
+    return op == to_smtlib(term_manager.get_kind(normal_form)) and std::ranges::equal(original_args, args, is_same);
+}
+
+bool OriginalTerms::is_negation(term_t const original) const {
+    auto const it = operators.find("not");
+    return it != operators.end() and term_manager.get_kind(original) == Kind::APP_TERM and
+           term_manager.get_fnc_symbol(original) == it->second;
 }
 
 void OriginalTerms::record_assertion(ParsedTerm const & assertion) {
@@ -35,7 +58,7 @@ term_t OriginalTerms::normal_form(term_t const original) const {
     auto const it = normal_forms.find(original);
     if (it != normal_forms.end()) { return it->second; }
     VERIFY(not is_negated(original)); // As written, not is an operator
-    VERIFY(term_manager.get_kind(original) != Kind::APP_TERM and term_manager.get_args(original).empty());
+    VERIFY(term_manager.get_kind(original) != Kind::APP_TERM);
     return original;
 }
 

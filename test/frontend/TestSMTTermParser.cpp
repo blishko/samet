@@ -42,3 +42,20 @@ TEST(Frontend_SMT_OriginalTerms) {
     EXPECT_EQ(tm.get_fnc_symbol(negation), operators.at("not"));
     EXPECT_TRUE(std::ranges::equal(tm.get_args(negation), std::vector{less}));
 }
+
+TEST(Frontend_SMT_OriginalTerms_Unchanged) {
+    TermManager tm;
+    SemanticContext semantic_context(tm);
+    semantic_context.record_original_terms(true);
+    semantic_context.declare_uninterpreted_function("a", {}, type_t::bool_type());
+    semantic_context.declare_uninterpreted_function("b", {}, type_t::bool_type());
+    auto const is_unchanged = [&](std::string const & text) {
+        auto const term = parse(semantic_context, text);
+        return term.original.value() == term.normal_form;
+    };
+    // TermManager can choose the order of the arguments
+    EXPECT_NEQ(is_unchanged("(or a (not b))"), is_unchanged("(or (not b) a)"));
+    EXPECT_FALSE(is_unchanged("(or a (not (not b)))") or is_unchanged("(or (not (not b)) a)"));
+    EXPECT_FALSE(is_unchanged("(or a b a)") or is_unchanged("(or b a b)"));
+    EXPECT_FALSE(is_unchanged("(and a b)") or is_unchanged("(and b a)"));
+}
