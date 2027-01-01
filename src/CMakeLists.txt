@@ -6,7 +6,7 @@ target_sources(libsamet
         frontend/dimacs/LratWriter.cpp
         frontend/dimacs/Parser.cpp
         frontend/smt/AlethePrinting.cpp
-        frontend/smt/AletheWriter.cpp
+        frontend/smt/AletheProofWriter.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
         frontend/smt/OriginalTerms.cpp

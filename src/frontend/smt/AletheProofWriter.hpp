@@ -1,5 +1,5 @@
-#ifndef SAMET_SMT_ALETHEWRITER_HPP
-#define SAMET_SMT_ALETHEWRITER_HPP
+#ifndef SAMET_SMT_ALETHEPROOFWRITER_HPP
+#define SAMET_SMT_ALETHEPROOFWRITER_HPP
 
 #include <frontend/smt/OriginalTerms.hpp>
 #include <frontend/smt/SemanticContext.hpp>
@@ -18,4 +18,4 @@ void write_alethe(std::ostream &, terms::TermManager const &, FunctionTable cons
 
 } // namespace samet::frontend::smt
 
-#endif // SAMET_SMT_ALETHEWRITER_HPP
+#endif // SAMET_SMT_ALETHEPROOFWRITER_HPP

@@ -1,4 +1,4 @@
-#include <frontend/smt/AletheWriter.hpp>
+#include <frontend/smt/AletheProofWriter.hpp>
 
 #include <frontend/smt/AlethePrinting.hpp>
 #include <numbers/Rationals.hpp>
@@ -21,10 +21,10 @@ using namespace samet::terms;
 using samet::smt::Proof;
 
 namespace {
-class AletheWriter {
+class AletheProofWriter {
 public:
-    AletheWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
-                 OriginalTerms const & original_terms)
+    AletheProofWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                      OriginalTerms const & original_terms)
         : output(output), tm(tm), original_terms(original_terms), config(output, tm, functions, original_terms),
           term_printer(tm, config) {}
 
@@ -71,7 +71,7 @@ std::string step_name(std::size_t const index) {
     return std::format("t{}", index);
 }
 
-void AletheWriter::write(Proof const & proof) {
+void AletheProofWriter::write(Proof const & proof) {
     write_assumptions(proof);
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
         define(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
@@ -85,13 +85,13 @@ void AletheWriter::write(Proof const & proof) {
     }
 }
 
-void AletheWriter::write_step(std::string_view const name, std::string_view const literals,
-                              std::string_view const rule) {
+void AletheProofWriter::write_step(std::string_view const name, std::string_view const literals,
+                                   std::string_view const rule) {
     output << std::format("(step {} (cl {}) :rule {})\n", name, literals, rule);
 }
 
 /// Alethe requires them at the beginning
-void AletheWriter::write_assumptions(Proof const & proof) {
+void AletheProofWriter::write_assumptions(Proof const & proof) {
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
         auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i]);
         auto const * const assertion = input ? std::get_if<Proof::Assertion>(&input->origin) : nullptr;
@@ -103,7 +103,7 @@ void AletheWriter::write_assumptions(Proof const & proof) {
     }
 }
 
-void AletheWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
+void AletheProofWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
     if (std::holds_alternative<Proof::Assertion>(input.origin)) {
         write_step(name, text(input.clause), std::format("hole :premises ({}.1)", name));
     } else if (auto const * const farkas = std::get_if<Proof::Farkas>(&input.origin)) {
@@ -114,7 +114,7 @@ void AletheWriter::write_input_clause(std::string const & name, Proof::InputClau
     }
 }
 
-void AletheWriter::write_definition(std::string const & name, Clause const & clause, term_t const term) {
+void AletheProofWriter::write_definition(std::string const & name, Clause const & clause, term_t const term) {
     switch (tm.get_kind(term)) {
         case Kind::CONSTANT_TERM:
             VERIFY(term == tm.get_true_term());
@@ -135,7 +135,7 @@ void AletheWriter::write_definition(std::string const & name, Clause const & cla
     }
 }
 
-void AletheWriter::write_or_definition(std::string const & name, Clause const & clause, term_t const or_term) {
+void AletheProofWriter::write_or_definition(std::string const & name, Clause const & clause, term_t const or_term) {
     auto const args = tm.get_args(or_term);
     if (std::ranges::contains(clause, opposite_term(or_term))) {
         write_step(name, std::format("(not {}) {}", text(or_term), text(args)), "or_pos");
@@ -148,8 +148,8 @@ void AletheWriter::write_or_definition(std::string const & name, Clause const & 
                std::format("or_neg :args ({})", arg - args.begin()));
 }
 
-void AletheWriter::write_equality_definition(std::string const & name, Clause const & clause,
-                                             term_t const equality_term) {
+void AletheProofWriter::write_equality_definition(std::string const & name, Clause const & clause,
+                                                  term_t const equality_term) {
     auto const args = tm.get_args(equality_term);
     auto const equality = text(equality_term);
     if (std::ranges::contains(clause, opposite_term(equality_term))) {
@@ -175,7 +175,7 @@ void AletheWriter::write_equality_definition(std::string const & name, Clause co
     write_step(name, text(clause), std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
 }
 
-void AletheWriter::write_ite_definition(std::string const & name, Clause const & clause, term_t const ite) {
+void AletheProofWriter::write_ite_definition(std::string const & name, Clause const & clause, term_t const ite) {
     auto const args = tm.get_args(ite);
     term_t const condition = args[0];
     bool const is_then_branch = std::ranges::contains(clause, opposite_term(condition));
@@ -202,7 +202,7 @@ void AletheWriter::write_ite_definition(std::string const & name, Clause const &
     write_step(name, text(clause), std::format("resolution :premises ({0}.6 {0}.5 {0}.4 {0}.2 {0}.3)", name));
 }
 
-Rational AletheWriter::factor_of(term_t const atom, term_t const lhs) const {
+Rational AletheProofWriter::factor_of(term_t const atom, term_t const lhs) const {
     VERIFY(not is_negated(atom) and tm.get_kind(atom) == Kind::ARITH_GE_ATOM);
     auto const variable_of = [&](term_t const monomial) {
         return tm.is_arithmetic_product(monomial) ? tm.var_of_product(monomial) : monomial;
@@ -224,7 +224,7 @@ Rational AletheWriter::factor_of(term_t const atom, term_t const lhs) const {
 void write_alethe(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
                   OriginalTerms const & original_terms, Proof const & proof) {
     output << "(\n";
-    AletheWriter{output, tm, functions, original_terms}.write(proof);
+    AletheProofWriter{output, tm, functions, original_terms}.write(proof);
     output << ")\n";
 }
 

@@ -2,7 +2,7 @@
 
 #include "utils/Macros.hpp"
 
-#include <frontend/smt/AletheWriter.hpp>
+#include <frontend/smt/AletheProofWriter.hpp>
 #include <frontend/smt/Printing.hpp>
 #include <frontend/smt/SemanticContext.hpp>
 #include <frontend/smt/TermParser.hpp>
