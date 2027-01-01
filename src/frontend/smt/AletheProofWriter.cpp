@@ -92,12 +92,14 @@ void AletheProofWriter::write_assumptions(Proof const & proof) {
         term_t const original = original_terms.assertion(assertion->index);
         VERIFY(input->clause == Clause{original_terms.normal_form(original)});
         term_writer.define(original);
-        output << std::format("(assume {}.1 {})\n", step_name(i), text(original));
+        bool const is_normal_form = input->clause == Clause{original};
+        output << std::format("(assume {}{} {})\n", step_name(i), is_normal_form ? "" : ".1", text(original));
     }
 }
 
 void AletheProofWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
-    if (std::holds_alternative<Proof::Assertion>(input.origin)) {
+    if (auto const * const assertion = std::get_if<Proof::Assertion>(&input.origin)) {
+        if (input.clause == Clause{original_terms.assertion(assertion->index)}) { return; } // Already the assumption
         write_step(name, text(input.clause), std::format("hole :premises ({}.1)", name));
     } else if (auto const * const farkas = std::get_if<Proof::Farkas>(&input.origin)) {
         write_step(name, text(input.clause),
