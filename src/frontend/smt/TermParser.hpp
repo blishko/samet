@@ -5,14 +5,9 @@
 #include <frontend/smt/SemanticContext.hpp>
 #include <frontend/smt/TokenStream.hpp>
 
-#include <string>
+#include <vector>
 
 namespace samet::frontend::smt {
-
-struct OpInfo
-{
-    std::string name;
-};
 
 class TermParser {
 

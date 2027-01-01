@@ -270,7 +270,7 @@ term_t TermManager::mk_term(Kind kind, std::span<term_t> args)
     }
 }
 
-term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool not_app /* = false */)
+std::optional<term_t> TermManager::mk_term(std::string const& op, std::span<term_t> args)
 {
     if (op == ">=")
     {
@@ -361,15 +361,7 @@ term_t TermManager::mk_term(std::string const& op, std::span<term_t> args, bool 
         }
         return mk_and(distinct_terms);
     }
-    else if (not_app)
-    {
-        throw std::logic_error("unknown function symbol: " + op);
-    }
-    else
-    {
-        return mk_app(args);
-    }
-    TODO;
+    return std::nullopt;
 }
 
 term_t TermManager::mk_app(term_t const fnc_symbol, type_t const ret_type, std::span<term_t const> const args)

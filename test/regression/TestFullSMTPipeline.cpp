@@ -136,6 +136,42 @@ TEST(SMT_LIB_ErrorStopsScript) {
     }
 }
 
+TEST(SMT_LIB_UnknownNames) {
+    std::string const declarations = "(declare-fun x () Real)";
+    for (std::string const command : {
+             "(assert (< y 1.0))",
+             "(assert (f x))",
+             "(assert (f))",
+             "(assert (let ((y x)) (< x z)))",
+             "(assert (and (let ((y x)) (< x y)) (< x y)))", // Outside the scope of the let
+             "(declare-fun y () Foo)",
+             "(define-fun y () Foo 1.0)",
+         }) {
+        auto const output = run_until_error(declarations + command);
+        EXPECT_TRUE(output.starts_with("(error \"line 1, column "));
+    }
+    auto const location = run_until_error("(declare-fun x () Real)\n(assert (< (+ x |a\"b|) 1.0))");
+    EXPECT_TRUE(location.starts_with("(error \"line 2, column 17: "));
+    EXPECT_TRUE(location.contains("a\"\"b")); // In a string, a quote is written twice
+}
+
+TEST(SMT_LIB_RepeatedNames) {
+    std::string const declaration = "(declare-fun x () Real)";
+    std::string const definition = "(define-fun x () Real 1.0)";
+    for (std::string const & script : {
+             declaration + declaration,
+             declaration + definition,
+             definition + declaration,
+             definition + definition,
+             std::string("(declare-fun true () Bool)"),
+             std::string("(define-fun false () Bool true)"),
+             std::string("(assert (let ((p true) (p false)) p))"),
+         }) {
+        auto const output = run_until_error(script);
+        EXPECT_TRUE(output.starts_with("(error \"line 1, column "));
+    }
+}
+
 TEST(SMT_LIB_GetProof) {
     auto const output = run(R"(
     (set-option :produce-proofs true)

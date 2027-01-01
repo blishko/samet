@@ -263,6 +263,9 @@ Token Session::parse_new_symbol() {
     if (symbol.text.starts_with('@') or symbol.text.starts_with('.')) {
         throw ParserError(symbol.location, "Symbols that start with '@' or '.' are reserved for solvers");
     }
+    if (semantic_context.is_declared(symbol.text)) {
+        throw ParserError(symbol.location, std::format("Symbol {} is already declared", symbol.text));
+    }
     return symbol;
 }
 

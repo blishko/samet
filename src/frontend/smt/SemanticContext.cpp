@@ -1,13 +1,21 @@
 #include <frontend/smt/SemanticContext.hpp>
 
+#include <frontend/smt/ParserError.hpp>
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <format>
 #include <string_view>
 
 using namespace std::literals::string_view_literals;
 
 namespace samet::frontend::smt {
+
+namespace {
+ParserError undeclared(Token const & symbol) {
+    return ParserError(symbol.location, std::format("Undeclared symbol {}", symbol.text));
+}
+} // namespace
 
 bool FunctionTable::contains(std::string const & name) const {
     return functions.contains(name);
@@ -46,7 +54,8 @@ ParsedTerm SemanticContext::mk_decimal(std::string const & decimal_string) {
     return {.normal_form = number, .original = number};
 }
 
-ParsedTerm SemanticContext::resolve_term(std::string const & name, std::span<ParsedTerm const> const args) {
+ParsedTerm SemanticContext::resolve_term(Token const & op, std::span<ParsedTerm const> const args) {
+    std::string const & name = op.text;
     if (function_table.contains(name)) {
         auto const & fun = function_table.get(name);
         if (args.empty()) {
@@ -60,12 +69,15 @@ ParsedTerm SemanticContext::resolve_term(std::string const & name, std::span<Par
     std::vector<terms::term_t> normal_args;
     normal_args.reserve(args.size());
     for (ParsedTerm const & arg : args) { normal_args.push_back(arg.normal_form); }
-    ParsedTerm term{.normal_form = term_manager.mk_term(name, normal_args)};
+    auto const normal_form = term_manager.mk_term(name, normal_args);
+    if (not normal_form) { throw undeclared(op); }
+    ParsedTerm term{.normal_form = *normal_form};
     if (original_terms) { term.original = original_terms->record_application(name, args, term.normal_form); }
     return term;
 }
 
-ParsedTerm SemanticContext::get_term_for_symbol(std::string const & symbol) {
+ParsedTerm SemanticContext::get_term_for_symbol(Token const & token) {
+    std::string const & symbol = token.text;
     // first check local context
     if (auto const maybe_term = let_records.get(symbol)) {
         return maybe_term.value();
@@ -89,22 +101,25 @@ ParsedTerm SemanticContext::get_term_for_symbol(std::string const & symbol) {
         VERIFY(fun_template.args.empty());
         return fun_template.body;
     }
-    TODO;
+    throw undeclared(token);
 }
 
-terms::type_t SemanticContext::get_type_for_symbol(std::string const & symbol) {
-    if (symbol == "Bool") {
+terms::type_t SemanticContext::get_type_for_symbol(Token const & symbol) {
+    if (symbol.text == "Bool") {
         return terms::type_t::bool_type();
     }
-    if (symbol == "Real") {
+    if (symbol.text == "Real") {
         return terms::type_t::real_type();
     }
-    TODO;
+    throw ParserError(symbol.location, std::format("Unknown sort {}", symbol.text));
+}
+
+bool SemanticContext::is_declared(std::string const & name) const {
+    return name == "true" or name == "false" or function_table.contains(name) or function_templates.has(name);
 }
 
 void SemanticContext::declare_uninterpreted_function(std::string const & name, std::vector<terms::type_t> && arg_sorts,
                                                      terms::type_t ret_type) {
-    // TODO: Check that the name does not exist yet
     if (arg_sorts.empty()) {
         auto const term = term_manager.mk_uninterpreted_constant(ret_type);
         VERIFY(not function_table.contains(name));

@@ -1,6 +1,7 @@
 #ifndef SAMET_PARSERCONTEXT_HPP
 #define SAMET_PARSERCONTEXT_HPP
 
+#include <frontend/smt/Lexer.hpp>
 #include <frontend/smt/OriginalTerms.hpp>
 #include <terms/TermManager.hpp>
 
@@ -151,11 +152,13 @@ public:
     }
     void pop_let_bindings() { let_records.pop_frame(); }
 
-    ParsedTerm resolve_term(std::string const& name, std::span<ParsedTerm const> args);
+    // These throw a ParserError if the symbol is unknown
+    ParsedTerm resolve_term(Token const & op, std::span<ParsedTerm const> args);
+    ParsedTerm get_term_for_symbol(Token const & symbol);
+    terms::type_t get_type_for_symbol(Token const & symbol);
 
-    ParsedTerm get_term_for_symbol(std::string const& symbol);
-
-    terms::type_t get_type_for_symbol(std::string const& symbol);
+    /// Whether the name is declared or defined in the script, or is true or false
+    [[nodiscard]] bool is_declared(std::string const & name) const;
 
     void declare_uninterpreted_function(std::string const & name, std::vector<terms::type_t> && arg_sorts, terms::type_t ret_type);
 

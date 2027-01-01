@@ -33,9 +33,9 @@ public:
      * Generic method that delegates the work to specific methods for each operation.
      * @param op name of the operation (function symbol)
      * @param args argument list
-     * @return handle to the corresponding composite term
+     * @return handle to the corresponding composite term, or nothing if there is no such operator
      */
-    term_t mk_term(std::string const& op, std::span<term_t> args, bool not_app = false);
+    std::optional<term_t> mk_term(std::string const& op, std::span<term_t> args);
 
     /**
      * Gets the term of the specified kind with the given list of argument terms

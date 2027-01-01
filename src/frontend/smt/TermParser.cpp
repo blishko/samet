@@ -3,6 +3,14 @@
 #include <utils/Macros.hpp>
 #include <utils/Todo.hpp>
 
+#include <algorithm>
+#include <format>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
 namespace samet::frontend::smt {
 
 using namespace terms;
@@ -16,7 +24,7 @@ struct LetBinding {
 
 struct Stack {
     struct ApplicationFrame {
-        OpInfo op_info;
+        Token op;
         std::vector<ParsedTerm> arguments;
     };
 
@@ -89,7 +97,7 @@ ParsedTerm TermParser::parse_term() {
                 check_for_next_let_binding();
                 return;
             }
-            ctx_stack.frames.push_back(Stack::ApplicationFrame{.op_info = OpInfo{std::move(op.text)}});
+            ctx_stack.frames.push_back(Stack::ApplicationFrame{.op = std::move(op)});
         }
         void reduce_application() {
             VERIFY(not has_reduction());
@@ -99,12 +107,12 @@ ParsedTerm TermParser::parse_term() {
             VERIFY(std::holds_alternative<Stack::ApplicationFrame>(current_frame));
             auto & app_frame = std::get<Stack::ApplicationFrame>(current_frame);
             token_stream.expect(TokenKind::RParen);
-            reduction = semantic_context.resolve_term(app_frame.op_info.name, app_frame.arguments);
+            reduction = semantic_context.resolve_term(app_frame.op, app_frame.arguments);
         }
 
         void reduce_symbol() {
             Token const symbol = token_stream.expect(TokenKind::Symbol);
-            reduction = semantic_context.get_term_for_symbol(symbol.text);
+            reduction = semantic_context.get_term_for_symbol(symbol);
         }
         void reduce_literal(TokenKind const literal_kind) {
             Token const literal = token_stream.expect(literal_kind);
@@ -129,6 +137,10 @@ ParsedTerm TermParser::parse_term() {
                 // another binding
                 Token binding_name = token_stream.expect(TokenKind::Symbol);
                 auto & let_frame = std::get<Stack::LetFrame>(ctx_stack.last());
+                if (std::ranges::contains(let_frame.bindings, binding_name.text, &LetBinding::name)) {
+                    throw ParserError(binding_name.location,
+                                      std::format("Symbol {} is already bound", binding_name.text));
+                }
                 let_frame.bindings.push_back(LetBinding{.name = std::move(binding_name.text), .value = std::nullopt});
             } else {
                 // no more binding, closing the binding list
@@ -186,7 +198,7 @@ ParsedTerm TermParser::parse_term() {
 terms::type_t TermParser::parse_sort() {
     auto const & next = token_stream.peek();
     if (next.kind == TokenKind::Symbol) {
-        auto const result = semantic_context.get_type_for_symbol(next.text);
+        auto const result = semantic_context.get_type_for_symbol(next);
         token_stream.consume();
         return result;
     }
