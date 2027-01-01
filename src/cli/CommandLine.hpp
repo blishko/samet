@@ -2,37 +2,37 @@
 #define SAMET_COMMANDLINE_HPP
 
 #include <expected>
-#include <functional>
 #include <iosfwd>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 
 namespace samet::cli {
 
-struct Options {
-    std::optional<std::string> input_file; // Absent only if help is requested
+enum class Mode { SAT, SMT };
+
+/// A request to solve an input file
+struct Arguments {
+    Mode mode;
+    std::string input_file;
     std::optional<std::string> proof_file;
     bool print_statistics = false;
     bool validate_models = false;
-    bool show_help = false;
 };
 
-/// Parses the command-line arguments, without the program name.
-/// Arguments starting with "-" are options; they may appear anywhere, before or after the input file.
-/// The value of an option is the next argument.
-/// Returns a description of the problem if the arguments are not valid.
-[[nodiscard]] std::expected<Options, std::string> parse_command_line(std::span<std::string_view const> args);
+/// A request to print a help text
+struct Help {
+    std::string text;
+};
 
-/// Describes the command line of the program, including all options
-[[nodiscard]] std::string usage(std::string_view program);
+/// Returns what the arguments, without the program name, ask for, or an error message with the usage.
+/// The first argument selects the mode, the others are the input file and the options of the mode, in any order.
+[[nodiscard]] std::expected<std::variant<Arguments, Help>, std::string> parse(std::span<std::string_view const> args);
 
-/// Solves the input and returns the exit code, or an error message
-using Solve = std::function<std::expected<int, std::string>(Options const &, std::istream &)>;
-
-/// The main function of a program: runs `solve` on the input file and returns the exit code; it is 1 after an error
-int run(std::string_view program, int argc, char * argv[], Solve const & solve);
+/// Runs samet with the given arguments, without the program name, and returns the exit code
+int run(std::span<std::string_view const> args, std::ostream & output, std::ostream & errors);
 
 } // namespace samet::cli
 

@@ -125,7 +125,7 @@ def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen, carcara):
         script = "(set-option :produce-proofs true)" + script
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     try:
-        process = subprocess.run([solver, "--stats", solver_input], input=script, capture_output=True, text=True,
+        process = subprocess.run([solver, "smt", "--stats", solver_input], input=script, capture_output=True, text=True,
                                  errors="replace", preexec_fn=set_limits, timeout=2 * cpu_limit + 10)
         stdout, stderr, returncode = process.stdout, process.stderr, process.returncode
     except subprocess.TimeoutExpired:  # Safety net, e.g., if the solver is blocked

@@ -49,8 +49,5 @@ target_sources(libsamet
     )
 target_include_directories(libsamet PUBLIC "${PROJECT_SOURCE_DIR}/src")
 
-add_executable(samet cli/SMTSolver.cpp)
+add_executable(samet cli/Main.cpp)
 target_link_libraries(samet libsamet)
-
-add_executable(samet-sat cli/SATSolver.cpp)
-target_link_libraries(samet-sat libsamet)

@@ -32,7 +32,7 @@ def main():
         sys.exit("No scripts found")
     errors = []
     for script in scripts:
-        process = subprocess.run([args.solver, script], capture_output=True, text=True)
+        process = subprocess.run([args.solver, "smt", script], capture_output=True, text=True)
         if process.returncode == 0 and process.stdout.startswith("unsat\n"):
             verdict, detail = check_proof(args.carcara, script, process.stdout)
         else:
