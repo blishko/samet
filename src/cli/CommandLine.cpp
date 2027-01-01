@@ -72,8 +72,7 @@ std::expected<int, std::string> solve_smt(Arguments const & arguments, std::istr
                                           std::ostream & errors) {
     auto const statistics_output = arguments.print_statistics ? &errors : nullptr;
     frontend::smt::Interpreter interpreter(statistics_output, {.validate_model = arguments.validate_models});
-    interpreter.interpret(input, output);
-    return 0;
+    return interpreter.interpret(input, output) ? 0 : 1;
 }
 
 // To add an option, add a field to Arguments, a constant here, and the constant to the modes that accept it

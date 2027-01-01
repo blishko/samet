@@ -1,7 +1,6 @@
 #include <TestFramework.hpp>
 
 #include <frontend/smt/Interpreter.hpp>
-#include <frontend/smt/TermParser.hpp>
 
 #include <string>
 #include <sstream>
@@ -9,10 +8,21 @@
 using namespace samet::frontend::smt;
 
 namespace {
+/// Runs a script that no error may stop, and returns the output
 std::string run(std::string const & script, Interpreter interpreter = Interpreter{}) {
     std::istringstream input{script};
     std::ostringstream output;
-    interpreter.interpret(input, output);
+    bool const is_complete = interpreter.interpret(input, output);
+    ASSERT_TRUE(is_complete);
+    return output.str();
+}
+
+/// Runs a script that an error must stop, and returns the output
+std::string run_until_error(std::string const & script) {
+    std::istringstream input{script};
+    std::ostringstream output;
+    bool const is_complete = Interpreter{}.interpret(input, output);
+    ASSERT_FALSE(is_complete);
     return output.str();
 }
 } // namespace
@@ -109,13 +119,20 @@ TEST(SMT_LIB_ReservedSymbols) {
              "(declare-fun .x () Real)",
              "(define-fun @8 () Real 1.0)",
          }) {
-        bool is_rejected = false;
-        try {
-            run("(set-logic QF_LRA)" + command);
-        } catch (ParserError const &) {
-            is_rejected = true;
-        }
-        EXPECT_TRUE(is_rejected);
+        auto const output = run_until_error("(set-logic QF_LRA)" + command);
+        EXPECT_TRUE(output.starts_with(R"((error "line 1, column )"));
+    }
+}
+
+TEST(SMT_LIB_ErrorStopsScript) {
+    auto const first_token = run_until_error("](check-sat)");
+    auto const extra_parenthesis = run_until_error("(check-sat)\n  (assert true))(check-sat)");
+    auto const end_of_input = run_until_error("(check-sat)\n(assert (and true");
+    EXPECT_TRUE(first_token.starts_with(R"((error "line 1, column 1: )"));
+    EXPECT_TRUE(extra_parenthesis.starts_with("sat\n(error \"line 2, column 16: "));
+    EXPECT_TRUE(end_of_input.starts_with("sat\n(error \"line 2, column 18: "));
+    for (auto const & output : {first_token, extra_parenthesis, end_of_input}) {
+        EXPECT_TRUE(output.ends_with("\")\n")); // No answer after the error
     }
 }
 

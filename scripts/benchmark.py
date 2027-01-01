@@ -135,7 +135,7 @@ def run_benchmark(solver, path, cpu_limit, memory_limit, dolmen, carcara):
     timed_out = returncode is None or returncode == -signal.SIGXCPU or cpu_time >= cpu_limit
 
     statistics = {}
-    details = []
+    details = re.findall(r"^\(error .*", stdout, re.MULTILINE) if returncode else []
     for line in stderr.splitlines():
         if line.startswith("(:"):
             statistics.update(STATISTIC_PATTERN.findall(line))

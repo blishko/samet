@@ -17,7 +17,8 @@ TEST(Frontend_SMT_LRA_UNSAT) {
     )"
     };
     std::ostringstream out;
-    Interpreter{}.interpret(script, out);
+    bool const is_complete = Interpreter{}.interpret(script, out);
+    EXPECT_TRUE(is_complete);
     EXPECT_EQ(out.str(), "unsat\n");
 }
 
@@ -32,6 +33,7 @@ TEST(Frontend_SMT_LRA_SAT) {
     )"
     };
     std::ostringstream out;
-    Interpreter{}.interpret(script, out);
+    bool const is_complete = Interpreter{}.interpret(script, out);
+    EXPECT_TRUE(is_complete);
     EXPECT_EQ(out.str(), "sat\n");
 }

@@ -225,6 +225,20 @@ TEST(CLI_RunSmtMode) {
     EXPECT_NEQ(with_statistics.errors, "");
 }
 
+TEST(CLI_RunReportsErrorsInScript) {
+    TemporaryDirectory const directory;
+    auto const syntax_error = directory.create("syntax.smt2", "(check-sat))");
+    auto const no_model = directory.create("model.smt2", "(get-model)");
+    auto const stopped = run({"smt", syntax_error});
+    auto const continued = run({"smt", no_model});
+    EXPECT_EQ(stopped.exit_code, 1);
+    EXPECT_TRUE(stopped.output.starts_with("sat\n(error \"line 1, column 12: "));
+    EXPECT_EQ(stopped.errors, "");
+    EXPECT_EQ(continued.exit_code, 0);
+    EXPECT_TRUE(continued.output.starts_with("(error "));
+    EXPECT_EQ(continued.errors, "");
+}
+
 TEST(CLI_RunWritesProof) {
     TemporaryDirectory const directory;
     auto const input = directory.create("input.cnf", unsatisfiable_cnf);

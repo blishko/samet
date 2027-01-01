@@ -178,7 +178,7 @@ ParsedTerm TermParser::parse_term() {
                 break;
 
             default:
-                throw ParserError(token.location, "unexpected token in term");
+                throw ParserError(token.location, "Unexpected token in term");
         }
     }
 }

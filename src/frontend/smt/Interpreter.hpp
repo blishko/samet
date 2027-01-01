@@ -14,7 +14,9 @@ public:
                          samet::smt::cdcl::SolverOptions const solver_options = {})
         : statistics_output(statistics_output), solver_options(solver_options) {}
 
-    void interpret(std::istream & input, std::ostream & output);
+    /// Runs a script and prints the responses. Prints an error in the script, stops there, and returns false.
+    /// A command that is not allowed in the current state prints an error, too, but the script continues.
+    [[nodiscard]] bool interpret(std::istream & input, std::ostream & output);
 private:
     std::ostream * statistics_output;
     samet::smt::cdcl::SolverOptions solver_options;

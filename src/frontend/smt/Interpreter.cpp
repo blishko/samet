@@ -2,6 +2,8 @@
 
 #include "utils/Macros.hpp"
 
+#include <frontend/smt/Lexer.hpp>
+#include <frontend/smt/ParserError.hpp>
 #include <frontend/smt/Printing.hpp>
 #include <frontend/smt/SemanticContext.hpp>
 #include <frontend/smt/TermParser.hpp>
@@ -18,10 +20,21 @@
 #include <optional>
 #include <ostream>
 #include <string>
+#include <string_view>
 
 namespace samet::frontend::smt {
 
 namespace {
+/// In a string of SMT-LIB, a quote is written twice
+void print_error(std::ostream & output, std::string_view const message) {
+    output << "(error \"";
+    for (char const c : message) {
+        output << c;
+        if (c == '"') { output << c; }
+    }
+    output << "\")" << std::endl;
+}
+
 class Session {
 public:
     Session(std::istream & input, std::ostream & output, std::ostream * statistics_output,
@@ -141,7 +154,7 @@ void Session::handle_get_model() {
     auto model = answer_is_current ? solver->get_model(samet::smt::Model::UnknownVariableTreatment::USE_DEFAULT)
                                    : std::nullopt;
     if (not model) {
-        output << R"((error "get-model is allowed only in sat mode"))" << std::endl;
+        print_error(output, "get-model is allowed only in sat mode");
         return;
     }
     output << "(\n";
@@ -157,7 +170,7 @@ void Session::handle_get_model() {
 void Session::handle_get_proof() {
     auto const proof = answer_is_current ? solver->get_proof() : std::nullopt;
     if (not proof) {
-        output << R"((error "get-proof is allowed only in unsat mode with the option :produce-proofs"))" << std::endl;
+        print_error(output, "get-proof is allowed only in unsat mode with the option :produce-proofs");
         return;
     }
     auto const * const original_terms = semantic_context.get_original_terms();
@@ -203,7 +216,7 @@ void Session::handle_set_option() {
             throw ParserError(value.location, "Expected 'true' or 'false'");
         }
         if (not in_start_mode) {
-            output << R"((error "the option :produce-proofs must be set at the start of the script"))" << std::endl;
+            print_error(output, "the option :produce-proofs must be set at the start of the script");
             return;
         }
         solver_options.produce_proof = value.text == "true";
@@ -267,9 +280,21 @@ std::vector<TypedSymbol> Session::parse_typed_var_list() {
 
 } // namespace
 
-void Interpreter::interpret(std::istream & input, std::ostream & output) {
-    Session session(input, output, statistics_output, solver_options);
-    session.execute();
+bool Interpreter::interpret(std::istream & input, std::ostream & output) {
+    auto const report = [&output](auto const & error) {
+        auto const [line, column] = error.location();
+        print_error(output, std::format("line {}, column {}: {}", line, column, error.what()));
+    };
+    try {
+        Session session(input, output, statistics_output, solver_options);
+        session.execute();
+        return true;
+    } catch (LexerError const & error) {
+        report(error);
+    } catch (ParserError const & error) {
+        report(error);
+    }
+    return false;
 }
 
 } // namespace samet::frontend::smt
