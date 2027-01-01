@@ -1,8 +1,8 @@
 #include <frontend/smt/AletheProofWriter.hpp>
 
+#include <frontend/smt/AletheArithmetic.hpp>
 #include <frontend/smt/AletheNormalForms.hpp>
 #include <frontend/smt/AlethePrinting.hpp>
-#include <numbers/Rationals.hpp>
 #include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
 
@@ -26,7 +26,8 @@ class AletheProofWriter {
 public:
     AletheProofWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
                       OriginalTerms const & original_terms)
-        : output(output), tm(tm), original_terms(original_terms), term_writer(output, tm, functions, original_terms) {}
+        : output(output), tm(tm), original_terms(original_terms), term_writer(output, tm, functions, original_terms),
+          arithmetic(term_writer, tm) {}
 
     void write(Proof const &);
 private:
@@ -39,19 +40,17 @@ private:
     // These write a clause that is true by the meaning of the term
     void write_definition(std::string const & name, Clause const &, term_t);
     void write_or_definition(std::string const & name, Clause const &, term_t or_term);
-    void write_equality_definition(std::string const & name, Clause const &, term_t equality_term);
+    void write_equality_definition(std::string const & name, Clause const &, term_t equality);
     void write_ite_definition(std::string const & name, Clause const &, term_t ite);
 
     [[nodiscard]] std::string text(term_t const term) const { return term_writer.text(term); }
     [[nodiscard]] std::string text(std::span<term_t const> const terms) const { return term_writer.text(terms); }
 
-    /// The factor q such that the atom is q * (lhs - rhs) >= 0, for an rhs without the last variable of lhs
-    [[nodiscard]] Rational factor_of(term_t atom, term_t lhs) const;
-
     std::ostream & output;
     TermManager const & tm;
     OriginalTerms const & original_terms;
     AletheTermWriter term_writer;
+    AletheArithmetic arithmetic;
 };
 
 /// The literal of a binary clause that is not the given one
@@ -149,30 +148,14 @@ void AletheProofWriter::write_or_definition(std::string const & name, Clause con
 }
 
 void AletheProofWriter::write_equality_definition(std::string const & name, Clause const & clause,
-                                                  term_t const equality_term) {
-    auto const args = tm.get_args(equality_term);
-    auto const equality = text(equality_term);
-    if (std::ranges::contains(clause, opposite_term(equality_term))) {
-        term_t const atom = other_literal(clause, opposite_term(equality_term));
-        write_step(name, std::format("(not {}) {}", equality, text(atom)),
-                   std::format("la_generic :args ({} 1.0)", to_alethe(factor_of(atom, args[0]))));
+                                                  term_t const equality) {
+    if (std::ranges::contains(clause, opposite_term(equality))) {
+        term_t const atom = other_literal(clause, opposite_term(equality));
+        write_step(name, std::format("(not {}) {}", text(equality), text(atom)),
+                   std::format("la_generic :args ({} 1.0)", to_alethe(arithmetic.ratio(atom, equality))));
         return;
     }
-    auto const lhs = text(args[0]);
-    auto const rhs = args.size() == 2 ? text(args[1]) : to_alethe(Rational{0});
-    auto const leq = std::format("(<= {} {})", lhs, rhs);
-    auto const geq = std::format("(<= {} {})", rhs, lhs);
-    auto const split = std::format("{} (not {}) (not {})", equality, leq, geq);
-    write_step(name + ".1", std::format("(or {})", split), "la_disequality");
-    write_step(name + ".2", split, std::format("or :premises ({}.1)", name));
-    for (term_t const literal : clause) {
-        if (literal == equality_term) { continue; }
-        auto const factor = factor_of(opposite_term(literal), args[0]);
-        bool const is_leq = is_negative(factor);
-        write_step(name + (is_leq ? ".3" : ".4"), std::format("{} {}", text(literal), is_leq ? leq : geq),
-                   std::format("la_generic :args (1.0 {})", to_alethe(abs(factor))));
-    }
-    write_step(name, text(clause), std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
+    output << arithmetic.equality_steps(name, clause, equality);
 }
 
 void AletheProofWriter::write_ite_definition(std::string const & name, Clause const & clause, term_t const ite) {
@@ -198,26 +181,8 @@ void AletheProofWriter::write_ite_definition(std::string const & name, Clause co
     write_step(name + ".5", std::format("(not {}) {} {}", branches, text(condition_literal), branch_equality),
                is_then_branch ? "ite_pos2" : "ite_pos1");
     write_step(name + ".6", std::format("(not {}) {}", branch_equality, text(atom)),
-               std::format("la_generic :args ({} 1.0)", to_alethe(factor_of(atom, ite))));
+               std::format("la_generic :args ({} 1.0)", to_alethe(arithmetic.coefficient(atom, ite))));
     write_step(name, text(clause), std::format("resolution :premises ({0}.6 {0}.5 {0}.4 {0}.2 {0}.3)", name));
-}
-
-Rational AletheProofWriter::factor_of(term_t const atom, term_t const lhs) const {
-    VERIFY(not is_negated(atom) and tm.get_kind(atom) == Kind::ARITH_GE_ATOM);
-    auto const variable_of = [&](term_t const monomial) {
-        return tm.is_arithmetic_product(monomial) ? tm.var_of_product(monomial) : monomial;
-    };
-    auto const coefficient_of = [&](term_t const monomial) {
-        return tm.is_arithmetic_product(monomial) ? tm.coeff_of_product(monomial) : Rational{1};
-    };
-    auto const monomials_of = [&](term_t const & term) {
-        return tm.is_arithmetic_polynomial(term) ? tm.get_args(term) : std::span{&term, 1};
-    };
-    term_t const last = monomials_of(lhs).back();
-    auto const monomials = monomials_of(tm.get_args(atom)[0]);
-    auto const same_variable = std::ranges::find(monomials, variable_of(last), variable_of);
-    VERIFY(same_variable != monomials.end());
-    return coefficient_of(*same_variable) / coefficient_of(last);
 }
 } // namespace
 
