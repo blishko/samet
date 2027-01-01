@@ -45,6 +45,24 @@ private:
 
 using TermPrinter = terms::Visitor<TermPrinterConfig>;
 
+/// Writes the definitions of the terms in a proof
+class AletheTermWriter {
+public:
+    AletheTermWriter(std::ostream &, terms::TermManager const &, FunctionTable const &, OriginalTerms const &);
+    AletheTermWriter(AletheTermWriter const &) = delete;
+
+    /// Gives each composite subterm a name with define-fun, unless it already has one
+    void define(terms::term_t const term) { term_printer.visit(term); }
+    void define(std::span<terms::term_t const> const terms) { term_printer.visit(terms); }
+
+    /// How to write a term after define, such as @7, (not @7), |x| or 3/2
+    [[nodiscard]] std::string text(terms::term_t const term) const { return config.text(term); }
+    [[nodiscard]] std::string text(std::span<terms::term_t const> const terms) const { return config.text(terms); }
+private:
+    TermPrinterConfig config;
+    TermPrinter term_printer;
+};
+
 } // namespace samet::frontend::smt
 
 #endif // SAMET_SMT_ALETHEPRINTING_HPP

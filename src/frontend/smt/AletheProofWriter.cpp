@@ -25,8 +25,7 @@ class AletheProofWriter {
 public:
     AletheProofWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
                       OriginalTerms const & original_terms)
-        : output(output), tm(tm), original_terms(original_terms), config(output, tm, functions, original_terms),
-          term_printer(tm, config) {}
+        : output(output), tm(tm), original_terms(original_terms), term_writer(output, tm, functions, original_terms) {}
 
     void write(Proof const &);
 private:
@@ -43,13 +42,8 @@ private:
     void write_equality_definition(std::string const & name, Clause const &, term_t equality_term);
     void write_ite_definition(std::string const & name, Clause const &, term_t ite);
 
-    /// Gives each composite subterm a name with define-fun, unless it already has one
-    void define(term_t const term) { term_printer.visit(term); }
-    void define(std::span<term_t const> const terms) { term_printer.visit(terms); }
-
-    /// How to write a term after define, such as @7, (not @7), |x| or 3/2
-    [[nodiscard]] std::string text(term_t const term) const { return config.text(term); }
-    [[nodiscard]] std::string text(std::span<term_t const> const terms) const { return config.text(terms); }
+    [[nodiscard]] std::string text(term_t const term) const { return term_writer.text(term); }
+    [[nodiscard]] std::string text(std::span<term_t const> const terms) const { return term_writer.text(terms); }
 
     /// The factor q such that the atom is q * (lhs - rhs) >= 0, for an rhs without the last variable of lhs
     [[nodiscard]] Rational factor_of(term_t atom, term_t lhs) const;
@@ -57,8 +51,7 @@ private:
     std::ostream & output;
     TermManager const & tm;
     OriginalTerms const & original_terms;
-    TermPrinterConfig config;
-    TermPrinter term_printer;
+    AletheTermWriter term_writer;
 };
 
 /// The literal of a binary clause that is not the given one
@@ -74,7 +67,7 @@ std::string step_name(std::size_t const index) {
 void AletheProofWriter::write(Proof const & proof) {
     write_assumptions(proof);
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
-        define(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
+        term_writer.define(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
         if (auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i])) {
             write_input_clause(step_name(i), *input);
             continue;
@@ -98,7 +91,7 @@ void AletheProofWriter::write_assumptions(Proof const & proof) {
         if (not assertion) { continue; }
         term_t const original = original_terms.assertion(assertion->index);
         VERIFY(input->clause == Clause{original_terms.normal_form(original)});
-        define(original);
+        term_writer.define(original);
         output << std::format("(assume {}.1 {})\n", step_name(i), text(original));
     }
 }

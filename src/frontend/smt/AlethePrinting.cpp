@@ -84,4 +84,8 @@ std::string TermPrinterConfig::text(std::span<term_t const> const terms) const {
     return join(terms, [this](term_t const term) { return text(term); });
 }
 
+AletheTermWriter::AletheTermWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                                   OriginalTerms const & original_terms)
+    : config(output, tm, functions, original_terms), term_printer(tm, config) {}
+
 } // namespace samet::frontend::smt
