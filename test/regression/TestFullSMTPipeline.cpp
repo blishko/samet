@@ -8,29 +8,33 @@
 
 using namespace samet::frontend::smt;
 
+namespace {
+std::string run(std::string const & script, Interpreter interpreter = Interpreter{}) {
+    std::istringstream input{script};
+    std::ostringstream output;
+    interpreter.interpret(input, output);
+    return output.str();
+}
+} // namespace
+
 TEST(SMT_LIB_SmokeTest_SAT) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (set-logic QF_LRA)(assert true)(check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{}.interpret(script, out);
-    EXPECT_EQ(out.str(), "sat\n");
+    )");
+    EXPECT_EQ(output, "sat\n");
 }
 
 TEST(SMT_LIB_SmokeTest_UNSAT) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (set-logic QF_LRA)(assert false)(check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{}.interpret(script, out);
-    EXPECT_EQ(out.str(), "unsat\n");
+    )");
+    EXPECT_EQ(output, "unsat\n");
 
 }
 
 TEST(SMT_LIB_Statistics) {
-    std::istringstream script{R"(
+    std::ostringstream statistics;
+    auto const output = run(R"(
     (set-logic QF_LRA)
     (declare-fun x () Real)
     (declare-fun y () Real)
@@ -38,12 +42,8 @@ TEST(SMT_LIB_Statistics) {
     (assert (>= y 0.0))
     (assert (>= (+ x y) 1.0))
     (check-sat)
-    )"
-    };
-    std::ostringstream out;
-    std::ostringstream statistics;
-    Interpreter{&statistics}.interpret(script, out);
-    EXPECT_EQ(out.str(), "sat\n");
+    )", Interpreter{&statistics});
+    EXPECT_EQ(output, "sat\n");
     std::string const line = statistics.str();
     EXPECT_TRUE(line.starts_with("(:sat-decisions "));
     EXPECT_TRUE(line.contains(":simplex-pivots "));
@@ -68,21 +68,14 @@ TEST(SMT_LIB_GetModel) {
     (assert (and p (not q)))
     (check-sat)
     )";
-    std::istringstream script{"(set-logic QF_LRA)" + declarations + assertions + "(get-model)"};
-    std::ostringstream out;
-    Interpreter{}.interpret(script, out);
-    std::string const output = out.str();
+    auto const output = run("(set-logic QF_LRA)" + declarations + assertions + "(get-model)");
     auto const model_begin = output.find('(');
     auto const model_end = output.rfind(')');
     ASSERT_TRUE(model_begin < model_end and model_end != std::string::npos);
     // The assertions must hold if the definitions from the model replace the declarations
     std::string const definitions = output.substr(model_begin + 1, model_end - model_begin - 1);
-    std::istringstream script_with_model{"(set-logic QF_LRA)" + definitions + assertions};
-    std::stringstream out_with_model;
-    Interpreter{}.interpret(script_with_model, out_with_model);
-    std::string answer;
-    out_with_model >> answer;
-    EXPECT_EQ(answer, "sat");
+    auto const output_with_model = run("(set-logic QF_LRA)" + definitions + assertions);
+    EXPECT_EQ(output_with_model, "sat\n");
 }
 
 TEST(SMT_LIB_GetModel_NoCurrentModel) {
@@ -93,10 +86,8 @@ TEST(SMT_LIB_GetModel_NoCurrentModel) {
              "(check-sat)(declare-fun x () Real)",
              "(check-sat)(define-fun one () Real 1.0)",
          }) {
-        std::istringstream script{"(set-logic QF_LRA)" + commands + "(get-model)"};
-        std::ostringstream out;
-        Interpreter{}.interpret(script, out);
-        EXPECT_TRUE(out.str().contains("error"));
+        auto const output = run("(set-logic QF_LRA)" + commands + "(get-model)");
+        EXPECT_TRUE(output.contains("error"));
     }
 }
 
@@ -106,21 +97,10 @@ TEST(SMT_LIB_GetModel_CurrentModel) {
              "(check-sat)(set-option :verbosity 0)",
              "(check-sat)(assert p)(get-model)(check-sat)",
          }) {
-        std::istringstream script{"(set-logic QF_LRA)(declare-fun p () Bool)" + commands + "(get-model)"};
-        std::ostringstream out;
-        Interpreter{}.interpret(script, out);
-        EXPECT_TRUE(out.str().contains("define-fun"));
+        auto const output = run("(set-logic QF_LRA)(declare-fun p () Bool)" + commands + "(get-model)");
+        EXPECT_TRUE(output.contains("define-fun"));
     }
 }
-
-namespace {
-std::string run(std::string const & script) {
-    std::istringstream input{script};
-    std::ostringstream output;
-    Interpreter{}.interpret(input, output);
-    return output.str();
-}
-} // namespace
 
 TEST(SMT_LIB_ReservedSymbols) {
     for (std::string const command : {
@@ -192,22 +172,19 @@ TEST(SMT_LIB_ProduceProofs_OnlyAtTheStart) {
 }
 
 TEST(SMT_LIB_LongDecimal) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (set-logic QF_LRA)
     (declare-fun x () Real)
     (assert (= x 0.0012345678901234567890))
     (assert (< x 0.0))
     (check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{}.interpret(script, out);
-    EXPECT_EQ(out.str(), "unsat\n");
+    )");
+    EXPECT_EQ(output, "unsat\n");
 }
 
 namespace {
 bool are_equivalent(std::string const & first, std::string const & second) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (set-logic QF_LRA)
     (declare-fun a () Bool)
     (declare-fun b () Bool)
@@ -218,11 +195,8 @@ bool are_equivalent(std::string const & first, std::string const & second) {
     (declare-fun z () Real)
     (assert (not (= )" + first + " " + second + R"()))
     (check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{}.interpret(script, out);
-    return out.str() == "unsat\n";
+    )");
+    return output == "unsat\n";
 }
 } // namespace
 
@@ -242,7 +216,7 @@ TEST(SMT_LIB_OperatorsWithMoreArguments) {
 }
 
 TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (set-logic QF_LRA)
     (declare-fun p () Real)
     (declare-fun o () Real)
@@ -251,30 +225,24 @@ TEST(SMTLIB_Regression_CDCL_ForgottenPropagation) {
     (assert (or (= o 0.0) (= p 0.0)))
     (assert (or (and (< t 0.0) (= 0.0 (+ t p)) (= 0.0 (+ o z (* t (- 1))))) (and (< (+ (* z (- 1)) (* t (- 1))) 0.0) (= 0.0 (+ t p)) (= 0.0 (+ z p))) (and (= 0.0 z) (= 0.0 (+ o z (* t (- 1)))) (< (+ (* z (- 1)) (* t (- 1))) 0.0)) (and (= 0.0 t) (= 0.0 (+ z p)) (< (+ (* z (- 1)) (* t (- 1))) 0.0))))
     (check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{nullptr, {.validate_model = true}}.interpret(script, out);
-    EXPECT_EQ(out.str(), "sat\n");
+    )", Interpreter{nullptr, {.validate_model = true}});
+    EXPECT_EQ(output, "sat\n");
 }
 
 TEST(SMTLIB_Regression_CDCL_CannotNotifyLiteralsLazily) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (set-logic QF_LRA)
     (declare-fun x () Real)
     (declare-fun y () Real)
     (assert (or (and (< y 0.0) (= 0.0 (+ x 1.0))) (and (= x 0.0) (= 0.0 (+ 1.0 y))) (and (= x 0.0) (= 0.0 (+ 2.0 x)))))
     (assert (= y 0.0))
     (check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{}.interpret(script, out);
-    EXPECT_EQ(out.str(), "unsat\n");
+    )");
+    EXPECT_EQ(output, "unsat\n");
 }
 
 TEST(SMTLIB_Regression_SAT_InsufficientPropagationWhileProcessingExternalInformation) {
-    std::istringstream script{R"(
+    auto const output = run(R"(
     (declare-fun r () Real)
     (declare-fun p () Real)
     (declare-fun pr () Real)
@@ -284,9 +252,6 @@ TEST(SMTLIB_Regression_SAT_InsufficientPropagationWhileProcessingExternalInforma
     (assert (or (= r 0.0) (= pr 0.0)))
     (assert (and (> o 0.0) (or (and (= 0.0 (+ 1.0 m (* o (- 1)))) (= 0.0 (+ 1.0 m))) (and (= 0.0 (+ o m pr)) (= m 0.0)) (and (= p 0.0) (= 0.0 (+ o m pr))))))
     (check-sat)
-    )"
-    };
-    std::ostringstream out;
-    Interpreter{nullptr, {.validate_model = true}}.interpret(script, out);
-    EXPECT_EQ(out.str(), "sat\n");
+    )", Interpreter{nullptr, {.validate_model = true}});
+    EXPECT_EQ(output, "sat\n");
 }
