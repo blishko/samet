@@ -1,5 +1,5 @@
-#ifndef SAMET_SMT_ALETHEPRINTING_HPP
-#define SAMET_SMT_ALETHEPRINTING_HPP
+#ifndef SAMET_SMT_PROOF_ALETHE_PRINTING_HPP
+#define SAMET_SMT_PROOF_ALETHE_PRINTING_HPP
 
 #include <frontend/smt/OriginalTerms.hpp>
 #include <frontend/smt/SemanticContext.hpp>
@@ -13,7 +13,7 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace samet::frontend::smt {
+namespace samet::frontend::smt::proof::alethe {
 
 /// The texts of the elements, separated by spaces
 std::string join(auto const & elements, auto const & to_text) {
@@ -29,7 +29,7 @@ std::string join(auto const & elements, auto const & to_text) {
 std::string to_alethe(Rational const &);
 
 /// The text of a step; the text of the rule includes its premises and arguments
-std::string alethe_step(std::string_view name, std::string_view literals, std::string_view rule);
+std::string step_text(std::string_view name, std::string_view literals, std::string_view rule);
 
 /// Defines a name for each visited composite term
 class TermPrinterConfig : public terms::DefaultVisitorConfig {
@@ -50,10 +50,10 @@ private:
 using TermPrinter = terms::Visitor<TermPrinterConfig>;
 
 /// Writes the definitions of the terms in a proof
-class AletheTermWriter {
+class TermWriter {
 public:
-    AletheTermWriter(std::ostream &, terms::TermManager const &, FunctionTable const &, OriginalTerms const &);
-    AletheTermWriter(AletheTermWriter const &) = delete;
+    TermWriter(std::ostream &, terms::TermManager const &, FunctionTable const &, OriginalTerms const &);
+    TermWriter(TermWriter const &) = delete;
 
     /// Gives each composite subterm a name with define-fun, unless it already has one
     void define(terms::term_t const term) { term_printer.visit(term); }
@@ -67,6 +67,6 @@ private:
     TermPrinter term_printer;
 };
 
-} // namespace samet::frontend::smt
+} // namespace samet::frontend::smt::proof::alethe
 
-#endif // SAMET_SMT_ALETHEPRINTING_HPP
+#endif // SAMET_SMT_PROOF_ALETHE_PRINTING_HPP

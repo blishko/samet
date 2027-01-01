@@ -1,6 +1,6 @@
-#include <frontend/smt/AletheNormalForms.hpp>
+#include <frontend/smt/proof/alethe/NormalForms.hpp>
 
-#include <frontend/smt/AletheArithmetic.hpp>
+#include <frontend/smt/proof/alethe/Arithmetic.hpp>
 #include <terms/TermTypes.hpp>
 #include <terms/TermVisitor.hpp>
 #include <utils/Macros.hpp>
@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace samet::frontend::smt {
+namespace samet::frontend::smt::proof::alethe {
 
 using namespace samet::terms;
 
@@ -27,7 +27,7 @@ namespace {
 /// Collects the visited terms, including atoms, that the rule la_generic reads in the same way as TermManager
 class LinearTerms : public DefaultVisitorConfig {
 public:
-    LinearTerms(AletheTermWriter const & term_writer, TermManager const & tm) : term_writer(term_writer), tm(tm) {}
+    LinearTerms(TermWriter const & term_writer, TermManager const & tm) : term_writer(term_writer), tm(tm) {}
 
     void visit(term_t const term) override {
         auto const op = operator_of(term);
@@ -68,7 +68,7 @@ private:
         return operator_of(term) == "-" and args.size() == 1 ? args[0] : term;
     }
 
-    AletheTermWriter const & term_writer;
+    TermWriter const & term_writer;
     TermManager const & tm;
     std::unordered_set<term_t> linear_terms;
 };
@@ -91,7 +91,7 @@ struct DerivedClause {
 /// The derivation of (cl (not o) n) for one formula o that is not an atom
 class Derivation {
 public:
-    Derivation(AletheTermWriter const &, TermManager const &, OriginalTerms const &, term_t formula);
+    Derivation(TermWriter const &, TermManager const &, OriginalTerms const &, term_t formula);
 
     [[nodiscard]] std::string text() const;
     /// The arguments whose steps this derivation uses
@@ -123,7 +123,7 @@ private:
         std::string rule;
     };
 
-    AletheTermWriter const & term_writer;
+    TermWriter const & term_writer;
     TermManager const & tm;
     OriginalTerms const & original_terms;
     term_t const formula;
@@ -133,8 +133,8 @@ private:
     Literals arguments;
 };
 
-Derivation::Derivation(AletheTermWriter const & term_writer, TermManager const & tm,
-                       OriginalTerms const & original_terms, term_t const formula)
+Derivation::Derivation(TermWriter const & term_writer, TermManager const & tm, OriginalTerms const & original_terms,
+                       term_t const formula)
     : term_writer(term_writer), tm(tm), original_terms(original_terms), formula(formula),
       not_formula(opposite_term(formula)), normal_form(original_terms.normal_form(formula)) {
     VERIFY(formula == original_terms.without_not(formula) and formula != normal_form);
@@ -144,7 +144,7 @@ Derivation::Derivation(AletheTermWriter const & term_writer, TermManager const &
 
 std::string Derivation::text() const {
     std::string result;
-    for (auto const & [name, literals, rule] : steps) { result += alethe_step(name, literals, rule); }
+    for (auto const & [name, literals, rule] : steps) { result += step_text(name, literals, rule); }
     return result;
 }
 
@@ -304,8 +304,7 @@ std::set<term_t> Derivation::without_false(std::set<term_t> literals) const {
 /// The derivation of (cl (= t n)) for one real term t, or of (cl (not o) n) for one o that is an atom or its negation
 class ArithmeticDerivation {
 public:
-    ArithmeticDerivation(AletheTermWriter const &, TermManager const &, OriginalTerms const &, LinearTerms const &,
-                         term_t);
+    ArithmeticDerivation(TermWriter const &, TermManager const &, OriginalTerms const &, LinearTerms const &, term_t);
 
     [[nodiscard]] std::string const & text() const { return steps; }
     /// The arguments whose steps this derivation uses
@@ -321,11 +320,11 @@ private:
     [[nodiscard]] std::string conclusion(std::string const & text) const;
     void add_step(std::string const & name, std::string const & literals, std::string const & rule);
 
-    AletheTermWriter const & term_writer;
+    TermWriter const & term_writer;
     TermManager const & tm;
     OriginalTerms const & original_terms;
     LinearTerms const & linear_terms;
-    AletheArithmetic const arithmetic;
+    Arithmetic const arithmetic;
     term_t const term;
     term_t const normal_form;
     std::string const op;
@@ -333,7 +332,7 @@ private:
     Literals arguments;
 };
 
-ArithmeticDerivation::ArithmeticDerivation(AletheTermWriter const & term_writer, TermManager const & tm,
+ArithmeticDerivation::ArithmeticDerivation(TermWriter const & term_writer, TermManager const & tm,
                                            OriginalTerms const & original_terms, LinearTerms const & linear_terms,
                                            term_t const term)
     : term_writer(term_writer), tm(tm), original_terms(original_terms), linear_terms(linear_terms),
@@ -442,11 +441,11 @@ std::string ArithmeticDerivation::conclusion(std::string const & text) const {
 }
 
 void ArithmeticDerivation::add_step(std::string const & name, std::string const & literals, std::string const & rule) {
-    steps += alethe_step(name, literals, rule);
+    steps += step_text(name, literals, rule);
 }
 } // namespace
 
-void write_normal_forms(std::ostream & output, AletheTermWriter & term_writer, TermManager const & tm,
+void write_normal_forms(std::ostream & output, TermWriter & term_writer, TermManager const & tm,
                         OriginalTerms const & original_terms, std::span<term_t const> const formulas) {
     LinearTerms linear_terms{term_writer, tm};
     Visitor(tm, linear_terms).visit(formulas);
@@ -480,4 +479,4 @@ std::string normal_form_step(term_t const formula) {
     return std::format("{}{}", is_negated(formula) ? 'n' : 'p', index_of(formula));
 }
 
-} // namespace samet::frontend::smt
+} // namespace samet::frontend::smt::proof::alethe

@@ -1,4 +1,4 @@
-#include <frontend/smt/AlethePrinting.hpp>
+#include <frontend/smt/proof/alethe/Printing.hpp>
 
 #include <frontend/smt/Printing.hpp>
 #include <terms/TermTypes.hpp>
@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace samet::frontend::smt {
+namespace samet::frontend::smt::proof::alethe {
 
 using namespace samet::terms;
 
@@ -19,7 +19,7 @@ std::string to_alethe(Rational const & value) {
                                 : std::format("{}/{}", value.num().pp(), value.den().pp());
 }
 
-std::string alethe_step(std::string_view const name, std::string_view const literals, std::string_view const rule) {
+std::string step_text(std::string_view const name, std::string_view const literals, std::string_view const rule) {
     return std::format("(step {} (cl {}) :rule {})\n", name, literals, rule);
 }
 
@@ -66,8 +66,8 @@ std::string TermPrinterConfig::text(std::span<term_t const> const terms) const {
     return join(terms, [this](term_t const term) { return text(term); });
 }
 
-AletheTermWriter::AletheTermWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
-                                   OriginalTerms const & original_terms)
+TermWriter::TermWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                       OriginalTerms const & original_terms)
     : config(output, tm, functions, original_terms), term_printer(tm, config) {}
 
-} // namespace samet::frontend::smt
+} // namespace samet::frontend::smt::proof::alethe

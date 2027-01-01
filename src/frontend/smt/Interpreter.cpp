@@ -2,11 +2,11 @@
 
 #include "utils/Macros.hpp"
 
-#include <frontend/smt/AletheProofWriter.hpp>
 #include <frontend/smt/Printing.hpp>
 #include <frontend/smt/SemanticContext.hpp>
 #include <frontend/smt/TermParser.hpp>
 #include <frontend/smt/TokenStream.hpp>
+#include <frontend/smt/proof/alethe/ProofWriter.hpp>
 
 #include <smt/Model.hpp>
 #include <smt/Statistics.hpp>
@@ -162,7 +162,7 @@ void Session::handle_get_proof() {
     }
     auto const * const original_terms = semantic_context.get_original_terms();
     VERIFY(original_terms); // Recorded whenever the solver produces proofs
-    write_alethe(output, term_manager, semantic_context.declared_functions(), *original_terms, *proof);
+    proof::alethe::write_proof(output, term_manager, semantic_context.declared_functions(), *original_terms, *proof);
     output << std::flush;
 }
 

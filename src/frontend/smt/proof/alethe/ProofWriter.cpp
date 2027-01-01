@@ -1,8 +1,8 @@
-#include <frontend/smt/AletheProofWriter.hpp>
+#include <frontend/smt/proof/alethe/ProofWriter.hpp>
 
-#include <frontend/smt/AletheArithmetic.hpp>
-#include <frontend/smt/AletheNormalForms.hpp>
-#include <frontend/smt/AlethePrinting.hpp>
+#include <frontend/smt/proof/alethe/Arithmetic.hpp>
+#include <frontend/smt/proof/alethe/NormalForms.hpp>
+#include <frontend/smt/proof/alethe/Printing.hpp>
 #include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
 
@@ -16,16 +16,16 @@
 #include <variant>
 #include <vector>
 
-namespace samet::frontend::smt {
+namespace samet::frontend::smt::proof::alethe {
 
 using namespace samet::terms;
 using samet::smt::Proof;
 
 namespace {
-class AletheProofWriter {
+class ProofWriter {
 public:
-    AletheProofWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
-                      OriginalTerms const & original_terms)
+    ProofWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                OriginalTerms const & original_terms)
         : output(output), tm(tm), original_terms(original_terms), term_writer(output, tm, functions, original_terms),
           arithmetic(term_writer, tm, original_terms) {}
 
@@ -49,8 +49,8 @@ private:
     std::ostream & output;
     TermManager const & tm;
     OriginalTerms const & original_terms;
-    AletheTermWriter term_writer;
-    AletheArithmetic arithmetic;
+    TermWriter term_writer;
+    Arithmetic arithmetic;
 };
 
 /// The literal of a binary clause that is not the given one
@@ -63,7 +63,7 @@ std::string step_name(std::size_t const index) {
     return std::format("t{}", index);
 }
 
-void AletheProofWriter::write(Proof const & proof) {
+void ProofWriter::write(Proof const & proof) {
     write_assertions(proof);
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
         term_writer.define(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
@@ -77,13 +77,13 @@ void AletheProofWriter::write(Proof const & proof) {
     }
 }
 
-void AletheProofWriter::write_step(std::string_view const name, std::string_view const literals,
-                                   std::string_view const rule) {
-    output << alethe_step(name, literals, rule);
+void ProofWriter::write_step(std::string_view const name, std::string_view const literals,
+                             std::string_view const rule) {
+    output << step_text(name, literals, rule);
 }
 
 /// Writes the assumptions, which Alethe requires at the beginning, and the steps for their normal forms
-void AletheProofWriter::write_assertions(Proof const & proof) {
+void ProofWriter::write_assertions(Proof const & proof) {
     std::vector<term_t> formulas; // Those that are not their own normal forms
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
         auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i]);
@@ -102,7 +102,7 @@ void AletheProofWriter::write_assertions(Proof const & proof) {
     write_normal_forms(output, term_writer, tm, original_terms, formulas);
 }
 
-void AletheProofWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
+void ProofWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
     if (auto const * const assertion = std::get_if<Proof::Assertion>(&input.origin)) {
         term_t const original = original_terms.assertion(assertion->index);
         term_t const formula = original_terms.without_not(original);
@@ -117,7 +117,7 @@ void AletheProofWriter::write_input_clause(std::string const & name, Proof::Inpu
     }
 }
 
-void AletheProofWriter::write_definition(std::string const & name, Clause const & clause, term_t const term) {
+void ProofWriter::write_definition(std::string const & name, Clause const & clause, term_t const term) {
     switch (tm.get_kind(term)) {
         case Kind::OR_TERM:
             write_or_definition(name, clause, term);
@@ -134,7 +134,7 @@ void AletheProofWriter::write_definition(std::string const & name, Clause const 
     }
 }
 
-void AletheProofWriter::write_or_definition(std::string const & name, Clause const & clause, term_t const or_term) {
+void ProofWriter::write_or_definition(std::string const & name, Clause const & clause, term_t const or_term) {
     auto const args = tm.get_args(or_term);
     if (std::ranges::contains(clause, opposite_term(or_term))) {
         write_step(name, std::format("(not {}) {}", text(or_term), text(args)), "or_pos");
@@ -147,8 +147,7 @@ void AletheProofWriter::write_or_definition(std::string const & name, Clause con
                std::format("or_neg :args ({})", arg - args.begin()));
 }
 
-void AletheProofWriter::write_equality_definition(std::string const & name, Clause const & clause,
-                                                  term_t const equality) {
+void ProofWriter::write_equality_definition(std::string const & name, Clause const & clause, term_t const equality) {
     if (std::ranges::contains(clause, opposite_term(equality))) {
         term_t const atom = other_literal(clause, opposite_term(equality));
         write_step(name, std::format("(not {}) {}", text(equality), text(atom)),
@@ -163,7 +162,7 @@ void AletheProofWriter::write_equality_definition(std::string const & name, Clau
     output << arithmetic.equality_steps(name, arithmetic.to_equality(equality), inequalities);
 }
 
-void AletheProofWriter::write_ite_definition(std::string const & name, Clause const & clause, term_t const ite) {
+void ProofWriter::write_ite_definition(std::string const & name, Clause const & clause, term_t const ite) {
     auto const args = tm.get_args(ite);
     term_t const condition = args[0];
     bool const is_then_branch = std::ranges::contains(clause, opposite_term(condition));
@@ -191,11 +190,11 @@ void AletheProofWriter::write_ite_definition(std::string const & name, Clause co
 }
 } // namespace
 
-void write_alethe(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
-                  OriginalTerms const & original_terms, Proof const & proof) {
+void write_proof(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
+                 OriginalTerms const & original_terms, Proof const & proof) {
     output << "(\n";
-    AletheProofWriter{output, tm, functions, original_terms}.write(proof);
+    ProofWriter{output, tm, functions, original_terms}.write(proof);
     output << ")\n";
 }
 
-} // namespace samet::frontend::smt
+} // namespace samet::frontend::smt::proof::alethe

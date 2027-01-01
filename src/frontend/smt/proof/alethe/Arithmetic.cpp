@@ -1,4 +1,4 @@
-#include <frontend/smt/AletheArithmetic.hpp>
+#include <frontend/smt/proof/alethe/Arithmetic.hpp>
 
 #include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace samet::frontend::smt {
+namespace samet::frontend::smt::proof::alethe {
 
 using namespace samet::terms;
 
@@ -28,7 +28,7 @@ Rational constant_of(TermManager const & tm, term_t const term) {
 }
 } // namespace
 
-Equality AletheArithmetic::to_equality(term_t const equality) const {
+Equality Arithmetic::to_equality(term_t const equality) const {
     bool const has_two_sides = tm.get_kind(equality) == Kind::ARITH_BINARY_EQ_ATOM;
     VERIFY(not is_negated(equality) and (has_two_sides or tm.get_kind(equality) == Kind::ARITH_EQ_ATOM));
     auto const args = tm.get_args(equality);
@@ -37,15 +37,15 @@ Equality AletheArithmetic::to_equality(term_t const equality) const {
             .rhs = has_two_sides ? term_writer.text(args[1]) : to_alethe(Rational{0})};
 }
 
-std::string AletheArithmetic::equality_steps(std::string const & name, Equality const & equality,
-                                             std::vector<NegatedAtom> const & premises) const {
+std::string Arithmetic::equality_steps(std::string const & name, Equality const & equality,
+                                       std::vector<NegatedAtom> const & premises) const {
     auto const & [text, lhs, rhs] = equality;
     auto const leq = std::format("(<= {} {})", lhs, rhs);
     auto const geq = std::format("(<= {} {})", rhs, lhs);
     auto const split = std::format("{} (not {}) (not {})", text, leq, geq);
 
-    auto steps = alethe_step(name + ".1", std::format("(or {})", split), "la_disequality");
-    steps += alethe_step(name + ".2", split, std::format("or :premises ({}.1)", name));
+    auto steps = step_text(name + ".1", std::format("(or {})", split), "la_disequality");
+    steps += step_text(name + ".2", split, std::format("or :premises ({}.1)", name));
     for (bool const is_leq : {true, false}) {
         std::string literals;
         std::string factors;
@@ -55,27 +55,27 @@ std::string AletheArithmetic::equality_steps(std::string const & name, Equality 
             literals += literal + ' ';
             factors += to_alethe(factor) + ' ';
         }
-        steps += alethe_step(name + (is_leq ? ".3" : ".4"), literals + (is_leq ? leq : geq),
-                             std::format("la_generic :args ({}1.0)", factors));
+        steps += step_text(name + (is_leq ? ".3" : ".4"), literals + (is_leq ? leq : geq),
+                           std::format("la_generic :args ({}1.0)", factors));
     }
     std::string clause;
     for (NegatedAtom const & premise : premises) { clause += premise.literal + ' '; }
-    steps += alethe_step(name, clause + text, std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
+    steps += step_text(name, clause + text, std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
     return steps;
 }
 
-Rational AletheArithmetic::constant(term_t const atom) const {
+Rational Arithmetic::constant(term_t const atom) const {
     auto const args = tm.get_args(atom);
     return constant_of(tm, original_terms.normal_form(args[1])) - constant_of(tm, original_terms.normal_form(args[0]));
 }
 
-Rational AletheArithmetic::ratio(term_t const atom, term_t const other) const {
+Rational Arithmetic::ratio(term_t const atom, term_t const other) const {
     term_t const normal_form = original_terms.normal_form(atom);
     term_t const variable = variable_of(tm, monomials_of(tm, tm.get_args(normal_form)[0]).back());
     return coefficient(atom, variable) / coefficient(other, variable);
 }
 
-Rational AletheArithmetic::coefficient(term_t const atom, term_t const variable) const {
+Rational Arithmetic::coefficient(term_t const atom, term_t const variable) const {
     Rational result{0};
     Rational sign{1};
     for (term_t const side : tm.get_args(atom)) {
@@ -90,4 +90,4 @@ Rational AletheArithmetic::coefficient(term_t const atom, term_t const variable)
     return result;
 }
 
-} // namespace samet::frontend::smt
+} // namespace samet::frontend::smt::proof::alethe

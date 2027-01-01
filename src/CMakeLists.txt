@@ -5,16 +5,16 @@ target_sources(libsamet
         frontend/dimacs/Driver.cpp
         frontend/dimacs/LratWriter.cpp
         frontend/dimacs/Parser.cpp
-        frontend/smt/AletheArithmetic.cpp
-        frontend/smt/AletheNormalForms.cpp
-        frontend/smt/AlethePrinting.cpp
-        frontend/smt/AletheProofWriter.cpp
         frontend/smt/Interpreter.cpp
         frontend/smt/Lexer.cpp
         frontend/smt/OriginalTerms.cpp
         frontend/smt/Printing.cpp
         frontend/smt/SemanticContext.cpp
         frontend/smt/TermParser.cpp
+        frontend/smt/proof/alethe/Arithmetic.cpp
+        frontend/smt/proof/alethe/NormalForms.cpp
+        frontend/smt/proof/alethe/Printing.cpp
+        frontend/smt/proof/alethe/ProofWriter.cpp
         numbers/Integers.cpp
         numbers/LargeIntegerRef.cpp
         numbers/LargeIntegers.cpp

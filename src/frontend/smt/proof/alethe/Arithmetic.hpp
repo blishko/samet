@@ -1,15 +1,15 @@
-#ifndef SAMET_SMT_ALETHEARITHMETIC_HPP
-#define SAMET_SMT_ALETHEARITHMETIC_HPP
+#ifndef SAMET_SMT_PROOF_ALETHE_ARITHMETIC_HPP
+#define SAMET_SMT_PROOF_ALETHE_ARITHMETIC_HPP
 
-#include <frontend/smt/AlethePrinting.hpp>
 #include <frontend/smt/OriginalTerms.hpp>
+#include <frontend/smt/proof/alethe/Printing.hpp>
 #include <numbers/Rationals.hpp>
 #include <terms/TermManager.hpp>
 
 #include <string>
 #include <vector>
 
-namespace samet::frontend::smt {
+namespace samet::frontend::smt::proof::alethe {
 
 /// How to write an equality and its sides
 struct Equality {
@@ -26,10 +26,9 @@ struct NegatedAtom {
 };
 
 /// Steps that use the rule la_generic, which checks that a linear combination of atoms is a contradiction
-class AletheArithmetic {
+class Arithmetic {
 public:
-    AletheArithmetic(AletheTermWriter const & term_writer, terms::TermManager const & tm,
-                     OriginalTerms const & original_terms)
+    Arithmetic(TermWriter const & term_writer, terms::TermManager const & tm, OriginalTerms const & original_terms)
         : term_writer(term_writer), tm(tm), original_terms(original_terms) {}
 
     /// The steps for a clause that consists of the equality and the negations of atoms that imply it: another equality,
@@ -49,11 +48,11 @@ public:
     /// The constant in rhs - lhs of an atom as written
     [[nodiscard]] Rational constant(terms::term_t atom) const;
 private:
-    AletheTermWriter const & term_writer;
+    TermWriter const & term_writer;
     terms::TermManager const & tm;
     OriginalTerms const & original_terms;
 };
 
-} // namespace samet::frontend::smt
+} // namespace samet::frontend::smt::proof::alethe
 
-#endif // SAMET_SMT_ALETHEARITHMETIC_HPP
+#endif // SAMET_SMT_PROOF_ALETHE_ARITHMETIC_HPP
