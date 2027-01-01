@@ -3,7 +3,6 @@
 #include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
 
-#include <cstddef>
 #include <format>
 #include <span>
 #include <string>
@@ -29,59 +28,45 @@ Rational constant_of(TermManager const & tm, term_t const term) {
 }
 } // namespace
 
-std::string AletheArithmetic::normal_form_steps(std::string const & name, term_t const formula) const {
-    term_t const original = positive_term(formula);
-    term_t const positive = original_terms.normal_form(original);
-    term_t const normal_form = is_negated(formula) ? opposite_term(positive) : positive;
-    VERIFY(normal_form != tm.get_true_term());
-    std::vector<term_t> clause{opposite_term(formula)};
-    if (normal_form != tm.get_false_term()) { clause.push_back(normal_form); }
-
-    bool const is_equality = term_writer.text(tm.get_fnc_symbol(original)) == "=";
-    term_t const derived_atom = is_negated(formula) ? original : normal_form;
-    // la_generic cannot derive an equality
-    if (is_equality and derived_atom != tm.get_false_term()) { return equality_steps(name, clause, derived_atom); }
-
-    auto const constant_of_side = [&](std::size_t const i) {
-        return constant_of(tm, original_terms.normal_form(tm.get_args(original)[i]));
-    };
-    // An equality that is false is 0 = d, and the rule needs a factor that makes the right-hand side positive
-    auto const factor = is_equality ? constant_of_side(1) - constant_of_side(0) : Rational{1};
-    VERIFY(not is_zero(factor));
-    auto factors = to_alethe(factor);
-    if (normal_form != tm.get_false_term()) { factors += ' ' + to_alethe(abs(ratio(original, positive))); }
-    return alethe_step(name, term_writer.text(clause), std::format("la_generic :args ({})", factors));
+Equality AletheArithmetic::to_equality(term_t const equality) const {
+    bool const has_two_sides = tm.get_kind(equality) == Kind::ARITH_BINARY_EQ_ATOM;
+    VERIFY(not is_negated(equality) and (has_two_sides or tm.get_kind(equality) == Kind::ARITH_EQ_ATOM));
+    auto const args = tm.get_args(equality);
+    return {.text = term_writer.text(equality),
+            .lhs = term_writer.text(args[0]),
+            .rhs = has_two_sides ? term_writer.text(args[1]) : to_alethe(Rational{0})};
 }
 
-std::string AletheArithmetic::equality_steps(std::string const & name, std::span<term_t const> const clause,
-                                             term_t const equality) const {
-    auto const args = tm.get_args(equality);
-    auto const lhs = term_writer.text(args[0]);
-    auto const rhs = args.size() == 2 ? term_writer.text(args[1]) : to_alethe(Rational{0});
+std::string AletheArithmetic::equality_steps(std::string const & name, Equality const & equality,
+                                             std::vector<NegatedAtom> const & premises) const {
+    auto const & [text, lhs, rhs] = equality;
     auto const leq = std::format("(<= {} {})", lhs, rhs);
     auto const geq = std::format("(<= {} {})", rhs, lhs);
-    auto const split = std::format("{} (not {}) (not {})", term_writer.text(equality), leq, geq);
+    auto const split = std::format("{} (not {}) (not {})", text, leq, geq);
 
     auto steps = alethe_step(name + ".1", std::format("(or {})", split), "la_disequality");
     steps += alethe_step(name + ".2", split, std::format("or :premises ({}.1)", name));
     for (bool const is_leq : {true, false}) {
         std::string literals;
         std::string factors;
-        for (term_t const literal : clause) {
-            if (literal == equality) { continue; }
-            VERIFY(is_negated(literal));
-            term_t const atom = opposite_term(literal);
-            auto const factor = is_leq ? -ratio(equality, atom) : ratio(equality, atom);
-            bool const is_inequality = tm.get_kind(atom) == Kind::ARITH_GE_ATOM;
+        for (auto const & [literal, ratio, is_inequality] : premises) {
+            auto const factor = is_leq ? -ratio : ratio;
             if (is_inequality and is_negative(factor)) { continue; } // It implies the other direction
-            literals += term_writer.text(literal) + ' ';
+            literals += literal + ' ';
             factors += to_alethe(factor) + ' ';
         }
         steps += alethe_step(name + (is_leq ? ".3" : ".4"), literals + (is_leq ? leq : geq),
                              std::format("la_generic :args ({}1.0)", factors));
     }
-    steps += alethe_step(name, term_writer.text(clause), std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
+    std::string clause;
+    for (NegatedAtom const & premise : premises) { clause += premise.literal + ' '; }
+    steps += alethe_step(name, clause + text, std::format("resolution :premises ({0}.2 {0}.3 {0}.4)", name));
     return steps;
+}
+
+Rational AletheArithmetic::constant(term_t const atom) const {
+    auto const args = tm.get_args(atom);
+    return constant_of(tm, original_terms.normal_form(args[1])) - constant_of(tm, original_terms.normal_form(args[0]));
 }
 
 Rational AletheArithmetic::ratio(term_t const atom, term_t const other) const {

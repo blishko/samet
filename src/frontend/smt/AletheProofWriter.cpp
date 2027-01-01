@@ -155,7 +155,12 @@ void AletheProofWriter::write_equality_definition(std::string const & name, Clau
                    std::format("la_generic :args ({} 1.0)", to_alethe(arithmetic.ratio(atom, equality))));
         return;
     }
-    output << arithmetic.equality_steps(name, clause, equality);
+    std::vector<NegatedAtom> inequalities;
+    for (term_t const literal : clause) {
+        if (literal == equality) { continue; }
+        inequalities.push_back({text(literal), arithmetic.ratio(equality, opposite_term(literal)), true});
+    }
+    output << arithmetic.equality_steps(name, arithmetic.to_equality(equality), inequalities);
 }
 
 void AletheProofWriter::write_ite_definition(std::string const & name, Clause const & clause, term_t const ite) {

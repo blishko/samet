@@ -84,7 +84,7 @@ struct DerivedClause {
     std::set<term_t> literals;
 };
 
-/// The derivation of (cl (not o) n) for one formula o
+/// The derivation of (cl (not o) n) for one formula o that is not an atom
 class Derivation {
 public:
     Derivation(AletheTermWriter const &, TermManager const &, OriginalTerms const &, term_t formula);
@@ -296,11 +296,73 @@ std::set<term_t> Derivation::without_false(std::set<term_t> literals) const {
     literals.erase(tm.get_false_term());
     return literals;
 }
+
+/// The derivation of (cl (not o) n) for one formula o that is an atom which la_generic can read, or its negation
+class ArithmeticDerivation {
+public:
+    ArithmeticDerivation(AletheTermWriter const &, TermManager const &, OriginalTerms const &, term_t formula);
+
+    [[nodiscard]] std::string const & text() const { return steps; }
+private:
+    void derive();
+    /// The clause (cl (not o) n), or (cl (not o)) if n is false
+    [[nodiscard]] std::string conclusion() const;
+
+    AletheTermWriter const & term_writer;
+    TermManager const & tm;
+    AletheArithmetic const arithmetic;
+    term_t const formula;
+    term_t const normal_form;
+    std::string const op;
+    std::string steps;
+};
+
+ArithmeticDerivation::ArithmeticDerivation(AletheTermWriter const & term_writer, TermManager const & tm,
+                                           OriginalTerms const & original_terms, term_t const formula)
+    : term_writer(term_writer), tm(tm), arithmetic(term_writer, tm, original_terms), formula(formula),
+      normal_form(original_terms.normal_form(formula)), op(term_writer.text(tm.get_fnc_symbol(formula))) {
+    VERIFY(normal_form != tm.get_true_term()); // Nothing to derive
+    derive();
+}
+
+void ArithmeticDerivation::derive() {
+    auto const name = normal_form_step(formula);
+    bool const is_false = normal_form == tm.get_false_term();
+    // la_generic cannot derive an equality
+    if (op != "=") {
+        auto const factor = is_false ? "" : ' ' + to_alethe(abs(arithmetic.ratio(formula, normal_form)));
+        steps = alethe_step(name, conclusion(), std::format("la_generic :args (1.0{})", factor));
+    } else if (is_negated(formula)) {
+        // The equality as written follows from its normal form
+        std::vector<NegatedAtom> premises;
+        if (not is_false) {
+            premises.push_back({term_writer.text(normal_form), arithmetic.ratio(formula, normal_form)});
+        }
+        auto const args = tm.get_args(formula);
+        auto const text = term_writer.text(opposite_term(formula));
+        Equality const equality{text, term_writer.text(args[0]), term_writer.text(args[1])};
+        steps = arithmetic.equality_steps(name, equality, premises);
+    } else if (is_false) {
+        // The equality is 0 = d for a number d, and the rule needs a factor that makes the right-hand side positive
+        auto const d = arithmetic.constant(formula);
+        VERIFY(not is_zero(d));
+        steps = alethe_step(name, conclusion(), std::format("la_generic :args ({})", to_alethe(d)));
+    } else {
+        // The normal form follows from the equality as written
+        NegatedAtom const premise{term_writer.text(opposite_term(formula)), arithmetic.ratio(normal_form, formula)};
+        steps = arithmetic.equality_steps(name, arithmetic.to_equality(normal_form), {premise});
+    }
+}
+
+std::string ArithmeticDerivation::conclusion() const {
+    auto const not_formula = term_writer.text(opposite_term(formula));
+    bool const is_false = normal_form == tm.get_false_term();
+    return is_false ? not_formula : std::format("{} {}", not_formula, term_writer.text(normal_form));
+}
 } // namespace
 
 void write_normal_forms(std::ostream & output, AletheTermWriter & term_writer, TermManager const & tm,
                         OriginalTerms const & original_terms, std::span<term_t const> const formulas) {
-    AletheArithmetic const arithmetic{term_writer, tm, original_terms};
     LinearTerms linear_terms{term_writer, tm};
     Visitor(tm, linear_terms).visit(formulas);
     std::map<term_t, std::string> steps; // For each formula whose step is needed
@@ -309,7 +371,7 @@ void write_normal_forms(std::ostream & output, AletheTermWriter & term_writer, T
     for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
         auto const & [formula, text] = *it;
         if (linear_terms.contains(formula)) {
-            it->second = arithmetic.normal_form_steps(normal_form_step(formula), formula);
+            it->second = ArithmeticDerivation{term_writer, tm, original_terms, formula}.text();
             continue;
         }
         Derivation const derivation{term_writer, tm, original_terms, formula};
