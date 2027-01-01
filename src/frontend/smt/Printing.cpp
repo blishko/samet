@@ -24,6 +24,27 @@ std::string to_smtlib(Rational const & value) {
     return value.den().is_one() ? numerator : std::format("(/ {} {}.0)", numerator, value.den().pp());
 }
 
+std::string_view to_smtlib(terms::Kind const kind) {
+    using terms::Kind;
+    switch (kind) {
+        case Kind::OR_TERM:
+            return "or";
+        case Kind::ITE_TERM:
+            return "ite";
+        case Kind::ARITH_PRODUCT:
+            return "*";
+        case Kind::ARITH_POLY:
+            return "+";
+        case Kind::ARITH_GE_ATOM:
+            return ">=";
+        case Kind::ARITH_EQ_ATOM:
+        case Kind::ARITH_BINARY_EQ_ATOM:
+            return "=";
+        default:
+            SHOULD_BE_UNREACHABLE;
+    }
+}
+
 std::string to_smtlib(terms::TermManager const & term_manager, terms::term_t const constant) {
     if (constant == term_manager.get_true_term()) { return "true"; }
     if (constant == term_manager.get_false_term()) { return "false"; }

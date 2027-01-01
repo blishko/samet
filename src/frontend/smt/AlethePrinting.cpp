@@ -14,28 +14,6 @@ namespace samet::frontend::smt {
 
 using namespace samet::terms;
 
-namespace {
-std::string_view operator_of(Kind const kind) {
-    switch (kind) {
-        case Kind::OR_TERM:
-            return "or";
-        case Kind::ITE_TERM:
-            return "ite";
-        case Kind::ARITH_PRODUCT:
-            return "*";
-        case Kind::ARITH_POLY:
-            return "+";
-        case Kind::ARITH_GE_ATOM:
-            return ">=";
-        case Kind::ARITH_EQ_ATOM:
-        case Kind::ARITH_BINARY_EQ_ATOM:
-            return "=";
-        default:
-            SHOULD_BE_UNREACHABLE;
-    }
-}
-} // namespace
-
 std::string to_alethe(Rational const & value) {
     return value.den().is_one() ? std::format("{}.0", value.num().pp())
                                 : std::format("{}/{}", value.num().pp(), value.den().pp());
@@ -56,7 +34,7 @@ void TermPrinterConfig::visit(term_t const term) {
     if (args.empty()) { return; }
     auto const kind = tm.get_kind(term);
     std::string_view const op =
-        kind == Kind::APP_TERM ? std::string_view{symbols.at(tm.get_fnc_symbol(term))} : operator_of(kind);
+        kind == Kind::APP_TERM ? std::string_view{symbols.at(tm.get_fnc_symbol(term))} : to_smtlib(kind);
     auto definition = std::format("{} {}", op, text(args));
     if (kind == Kind::ARITH_GE_ATOM or kind == Kind::ARITH_EQ_ATOM) { definition += ' ' + to_alethe(Rational{0}); }
     output << std::format("(define-fun {} () {} ({}))\n", text(positive_term(term)), to_smtlib(tm.get_type(term)),
