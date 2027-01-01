@@ -90,9 +90,11 @@ void AletheProofWriter::write_assumptions(Proof const & proof) {
         auto const * const assertion = input ? std::get_if<Proof::Assertion>(&input->origin) : nullptr;
         if (not assertion) { continue; }
         term_t const original = original_terms.assertion(assertion->index);
-        VERIFY(input->clause == Clause{original_terms.normal_form(original)});
+        term_t const normal_form = original_terms.normal_form(original);
+        auto const & clause = input->clause;
+        VERIFY(normal_form == tm.get_false_term() ? clause.empty() : clause.size() == 1 and clause[0] == normal_form);
         term_writer.define(original);
-        bool const is_normal_form = input->clause == Clause{original};
+        bool const is_normal_form = original == normal_form;
         output << std::format("(assume {}{} {})\n", step_name(i), is_normal_form ? "" : ".1", text(original));
     }
 }
@@ -111,10 +113,6 @@ void AletheProofWriter::write_input_clause(std::string const & name, Proof::Inpu
 
 void AletheProofWriter::write_definition(std::string const & name, Clause const & clause, term_t const term) {
     switch (tm.get_kind(term)) {
-        case Kind::CONSTANT_TERM:
-            VERIFY(term == tm.get_true_term());
-            write_step(name, text(clause), "true");
-            return;
         case Kind::OR_TERM:
             write_or_definition(name, clause, term);
             return;

@@ -43,8 +43,14 @@ std::optional<Proof> ProofStore::get_proof(std::function<terms::term_t(sat::Lite
     auto const * const last = std::get_if<ResolutionStep>(&steps.back());
     if (not last or not last->clause.empty()) { return std::nullopt; }
 
+    std::size_t empty_clause = steps.size() - 1;
+    if (last->antecedents.size() == 1) { // The step only repeats an empty input clause
+        empty_clause = last->antecedents[0];
+        auto const * const input = std::get_if<InputClause>(&steps[empty_clause]);
+        VERIFY(input and input->clause.empty());
+    }
     std::vector<bool> needed(steps.size());
-    needed.back() = true;
+    needed[empty_clause] = true;
     for (std::size_t i = steps.size(); i-- > 0;) {
         auto const * const resolution = std::get_if<ResolutionStep>(&steps[i]);
         if (not needed[i] or not resolution) { continue; }

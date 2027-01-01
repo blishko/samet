@@ -24,8 +24,6 @@ private:
 } // namespace
 
 Result Core::check_sat(std::vector<term_t> const & formulae) {
-    auto true_literal = boolean_module->new_bool_term(tm.get_true_term());
-    assert_clause(sat::Clause{{true_literal}}, Proof::Definition{tm.get_true_term()});
     given_formulae = formulae;
     // A proof starts from the given formulas, because it does not contain the steps of the preprocessor yet
     auto [rewritten, applied_substitutions] =
@@ -35,7 +33,9 @@ Result Core::check_sat(std::vector<term_t> const & formulae) {
     internalizer->internalize(rewritten);
     for (std::size_t i = 0; i < rewritten.size(); ++i) {
         if (rewritten[i] == tm.get_true_term()) { continue; }
-        assert_clause(sat::Clause{{boolean_module->get_sat_literal(rewritten[i])}}, Proof::Assertion{i});
+        bool const is_false = rewritten[i] == tm.get_false_term();
+        auto const clause = is_false ? sat::Clause{} : sat::Clause{{boolean_module->get_sat_literal(rewritten[i])}};
+        assert_clause(clause, Proof::Assertion{i});
     }
     return boolean_module->check_sat();
 }

@@ -10,13 +10,13 @@
 
 namespace samet::smt {
 
-/// A refutation of the given formulas: resolution derives the empty clause, which is the last step
+/// A refutation of the given formulas: the last step is the empty clause
 struct Proof {
-    /// The clause is the given formula with this index
+    /// The clause is the given formula with this index, or empty if that is false
     struct Assertion {
         std::size_t index;
     };
-    /// The clause is true by the meaning of this term: an OR, an arithmetic ite, an equality, or the constant true
+    /// The clause is true by the meaning of this term: an OR, an arithmetic ite, or an equality
     struct Definition {
         terms::term_t term; // Never negated
     };

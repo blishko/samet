@@ -29,12 +29,15 @@ Clause clause_of(Proof::Step const & step) {
     return std::visit([](auto const & s) { return s.clause | std::ranges::to<std::set>(); }, step);
 }
 
+/// Whether the clause is the formula; if that is false, the clause is empty
+bool is_clause_for(TermManager const & tm, std::vector<term_t> const & clause, term_t const formula) {
+    return formula == tm.get_false_term() ? clause.empty() : clause.size() == 1 and clause[0] == formula;
+}
+
 /// The clauses that together say what the term means
 std::vector<Clause> defining_clauses(TermManager & tm, term_t const t) {
     auto const args = tm.get_args(t) | std::ranges::to<std::vector>();
     switch (tm.get_kind(t)) {
-        case Kind::CONSTANT_TERM:
-            return {{tm.get_true_term()}};
         case Kind::OR_TERM: {
             std::vector<Clause> clauses{args | std::ranges::to<std::set>()};
             clauses[0].insert(opposite_term(t));
@@ -172,7 +175,7 @@ TEST(SMT_Proof_RandomFormulas) {
                 auto const & [clause, origin] = std::get<Proof::InputClause>(step);
                 if (auto const * const assertion = std::get_if<Proof::Assertion>(&origin)) {
                     is_correct = assertion->index < formulas.size() and
-                                 clause == std::vector{formulas[assertion->index]};
+                                 is_clause_for(tm, clause, formulas[assertion->index]);
                 } else if (auto const * const definition = std::get_if<Proof::Definition>(&origin)) {
                     is_correct = std::ranges::contains(defining_clauses(tm, definition->term), clause_of(step));
                     defined_kinds.insert(tm.get_kind(definition->term));
@@ -188,8 +191,7 @@ TEST(SMT_Proof_RandomFormulas) {
         EXPECT_EQ(used.size(), proof->steps.size() - 1); // All steps but the last are used
     }
     // The formulas reach all kinds of definitions, and lemmas for which the coefficients matter
-    std::set const expected_kinds{Kind::CONSTANT_TERM, Kind::OR_TERM, Kind::ITE_TERM, Kind::ARITH_EQ_ATOM,
-                                  Kind::ARITH_BINARY_EQ_ATOM};
+    std::set const expected_kinds{Kind::OR_TERM, Kind::ITE_TERM, Kind::ARITH_EQ_ATOM, Kind::ARITH_BINARY_EQ_ATOM};
     EXPECT_TRUE(defined_kinds == expected_kinds);
     EXPECT_TRUE(has_other_coefficients_than_one);
 }
