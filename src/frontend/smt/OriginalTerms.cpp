@@ -65,9 +65,9 @@ term_t OriginalTerms::assertion(std::size_t const index) const {
 }
 
 term_t OriginalTerms::normal_form(term_t const original) const {
+    if (is_negated(original)) { return opposite_term(normal_form(opposite_term(original))); }
     auto const it = normal_forms.find(original);
     if (it != normal_forms.end()) { return it->second; }
-    VERIFY(not is_negated(original)); // As written, not is an operator
     VERIFY(term_manager.get_kind(original) != Kind::APP_TERM);
     return original;
 }

@@ -111,7 +111,6 @@ private:
     DerivedClause add_clause(std::set<term_t> const & literals, std::string const & rule);
     std::string add_step(std::string const & literals, std::string const & rule);
 
-    [[nodiscard]] term_t normal_form_of(term_t literal) const;
     [[nodiscard]] std::set<term_t> without_false(std::set<term_t> literals) const;
 
     struct Step {
@@ -133,7 +132,7 @@ private:
 Derivation::Derivation(AletheTermWriter const & term_writer, TermManager const & tm,
                        OriginalTerms const & original_terms, term_t const formula)
     : term_writer(term_writer), tm(tm), original_terms(original_terms), formula(formula),
-      not_formula(opposite_term(formula)), normal_form(normal_form_of(formula)) {
+      not_formula(opposite_term(formula)), normal_form(original_terms.normal_form(formula)) {
     VERIFY(formula == original_terms.without_not(formula) and formula != normal_form);
     derive();
     steps.back().name = normal_form_step(formula);
@@ -206,7 +205,7 @@ std::vector<Axiom> Derivation::select(std::vector<Axiom> const & axioms) const {
     std::map<std::set<term_t>, Axiom> needed; // By the normal forms of the literals
     for (Axiom const & axiom : axioms) {
         std::set<term_t> literals;
-        for (term_t const literal : axiom.literals) { literals.insert(normal_form_of(literal)); }
+        for (term_t const literal : axiom.literals) { literals.insert(original_terms.normal_form(literal)); }
         literals.erase(tm.get_false_term());
         auto const has_opposite = [&](term_t const literal) { return literals.contains(opposite_term(literal)); };
         if (literals.contains(tm.get_true_term()) or std::ranges::any_of(literals, has_opposite)) { continue; }
@@ -228,7 +227,7 @@ DerivedClause Derivation::derive_with_normal_forms(Axiom const & axiom) {
     clause.append_range(axiom.literals);
     std::vector<DerivedClause> clauses{{add_step(term_writer.text(clause), axiom.rule), literals}};
     for (term_t const argument : literals) {
-        term_t const argument_normal_form = normal_form_of(argument);
+        term_t const argument_normal_form = original_terms.normal_form(argument);
         if (argument == argument_normal_form) { continue; }
         arguments.push_back(argument);
         clauses.push_back({normal_form_step(argument), without_false({opposite_term(argument), argument_normal_form})});
@@ -293,11 +292,6 @@ std::string Derivation::add_step(std::string const & literals, std::string const
     return name;
 }
 
-term_t Derivation::normal_form_of(term_t const literal) const {
-    term_t const positive = original_terms.normal_form(positive_term(literal));
-    return is_negated(literal) ? opposite_term(positive) : positive;
-}
-
 std::set<term_t> Derivation::without_false(std::set<term_t> literals) const {
     literals.erase(tm.get_false_term());
     return literals;
@@ -326,7 +320,7 @@ void write_normal_forms(std::ostream & output, AletheTermWriter & term_writer, T
         }
     }
     for (auto const & [formula, text] : steps) {
-        term_writer.define(original_terms.normal_form(positive_term(formula)));
+        term_writer.define(original_terms.normal_form(formula));
         output << text;
     }
 }

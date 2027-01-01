@@ -33,7 +33,7 @@ public:
     [[nodiscard]] terms::term_t assertion(std::size_t index) const;
 
     /// Declared constants, bound variables, numbers and unchanged applications are their own normal forms. Other
-    /// applications must be recorded.
+    /// applications must be recorded. The normal form of a negated term is negated, too.
     [[nodiscard]] terms::term_t normal_form(terms::term_t original) const;
 
     /// Applications of not at the top become the sign of the term
