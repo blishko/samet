@@ -27,7 +27,7 @@ public:
     AletheProofWriter(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
                       OriginalTerms const & original_terms)
         : output(output), tm(tm), original_terms(original_terms), term_writer(output, tm, functions, original_terms),
-          arithmetic(term_writer, tm) {}
+          arithmetic(term_writer, tm, original_terms) {}
 
     void write(Proof const &);
 private:

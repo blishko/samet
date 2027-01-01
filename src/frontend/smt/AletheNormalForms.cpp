@@ -1,6 +1,8 @@
 #include <frontend/smt/AletheNormalForms.hpp>
 
+#include <frontend/smt/AletheArithmetic.hpp>
 #include <terms/TermTypes.hpp>
+#include <terms/TermVisitor.hpp>
 #include <utils/Macros.hpp>
 
 #include <algorithm>
@@ -13,6 +15,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -21,6 +24,51 @@ namespace samet::frontend::smt {
 using namespace samet::terms;
 
 namespace {
+/// Collects the visited terms, including atoms, that the rule la_generic reads in the same way as TermManager
+class LinearTerms : public DefaultVisitorConfig {
+public:
+    LinearTerms(AletheTermWriter const & term_writer, TermManager const & tm) : term_writer(term_writer), tm(tm) {}
+
+    void visit(term_t const term) override {
+        auto const op = operator_of(term);
+        auto const args = tm.get_args(term);
+        bool const is_binary = args.size() == 2;
+        bool const is_sum = op == "+" or op == "-";
+        bool const is_product = op == "*" and is_binary and (is_number(args[0]) or is_number(args[1]));
+        bool const is_comparison = op == "<" or op == "<=" or op == ">" or op == ">=" or op == "=";
+        bool const is_atom = is_comparison and is_binary and tm.get_type(args[0]) == type_t::real_type();
+        bool const has_linear_args = std::ranges::all_of(args, [this](term_t const arg) { return contains(arg); });
+        // The operator is empty for variables, numbers, and terms that are their own normal forms
+        if (op.empty() or is_number(term) or ((is_sum or is_product or is_atom) and has_linear_args)) {
+            linear_terms.insert(positive_term(term));
+        }
+    }
+
+    [[nodiscard]] bool contains(term_t const term) const { return linear_terms.contains(positive_term(term)); }
+private:
+    /// Empty if the term is not an application as written
+    [[nodiscard]] std::string operator_of(term_t const term) const {
+        return tm.get_kind(term) == Kind::APP_TERM ? term_writer.text(tm.get_fnc_symbol(term)) : "";
+    }
+
+    /// Whether the term is a number as written, such as 2.0, (- 2.0), (/ (- 2.0) 3.0) or (- (/ 2.0 3.0))
+    [[nodiscard]] bool is_number(term_t const term) const {
+        auto const without_minus = [&](term_t const t) {
+            auto const args = tm.get_args(t);
+            return operator_of(t) == "-" and args.size() == 1 ? args[0] : t;
+        };
+        auto const is_integer_or_decimal = [&](term_t const t) { return tm.is_arithmetic_constant(without_minus(t)); };
+        term_t const fraction = without_minus(term);
+        auto const args = tm.get_args(fraction);
+        return is_integer_or_decimal(term) or
+               (operator_of(fraction) == "/" and args.size() == 2 and std::ranges::all_of(args, is_integer_or_decimal));
+    }
+
+    AletheTermWriter const & term_writer;
+    TermManager const & tm;
+    std::unordered_set<term_t> linear_terms;
+};
+
 using Literals = std::vector<term_t>;
 
 /// A rule of Alethe that gives (cl (not o) literals) for a formula o. The literals are terms as written or their
@@ -258,11 +306,18 @@ std::set<term_t> Derivation::without_false(std::set<term_t> literals) const {
 
 void write_normal_forms(std::ostream & output, AletheTermWriter & term_writer, TermManager const & tm,
                         OriginalTerms const & original_terms, std::span<term_t const> const formulas) {
+    AletheArithmetic const arithmetic{term_writer, tm, original_terms};
+    LinearTerms linear_terms{term_writer, tm};
+    Visitor(tm, linear_terms).visit(formulas);
     std::map<term_t, std::string> steps; // For each formula whose step is needed
     for (term_t const formula : formulas) { steps.try_emplace(formula); }
     // An application has a larger index than its arguments, so this loop also reaches the formulas that it adds
     for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
         auto const & [formula, text] = *it;
+        if (linear_terms.contains(formula)) {
+            it->second = arithmetic.normal_form_steps(normal_form_step(formula), formula);
+            continue;
+        }
         Derivation const derivation{term_writer, tm, original_terms, formula};
         it->second = derivation.text();
         for (term_t const argument : derivation.used_arguments()) {

@@ -3,9 +3,11 @@
 #include <terms/TermTypes.hpp>
 #include <utils/Macros.hpp>
 
+#include <cstddef>
 #include <format>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace samet::frontend::smt {
 
@@ -19,7 +21,37 @@ std::span<term_t const> monomials_of(TermManager const & tm, term_t const & term
 term_t variable_of(TermManager const & tm, term_t const monomial) {
     return tm.is_arithmetic_product(monomial) ? tm.var_of_product(monomial) : monomial;
 }
+
+/// The constant of a sum, which is always its first monomial
+Rational constant_of(TermManager const & tm, term_t const term) {
+    term_t const first = monomials_of(tm, term).front();
+    return tm.is_arithmetic_constant(first) ? tm.arithmetic_constant_value(first) : Rational{0};
+}
 } // namespace
+
+std::string AletheArithmetic::normal_form_steps(std::string const & name, term_t const formula) const {
+    term_t const original = positive_term(formula);
+    term_t const positive = original_terms.normal_form(original);
+    term_t const normal_form = is_negated(formula) ? opposite_term(positive) : positive;
+    VERIFY(normal_form != tm.get_true_term());
+    std::vector<term_t> clause{opposite_term(formula)};
+    if (normal_form != tm.get_false_term()) { clause.push_back(normal_form); }
+
+    bool const is_equality = term_writer.text(tm.get_fnc_symbol(original)) == "=";
+    term_t const derived_atom = is_negated(formula) ? original : normal_form;
+    // la_generic cannot derive an equality
+    if (is_equality and derived_atom != tm.get_false_term()) { return equality_steps(name, clause, derived_atom); }
+
+    auto const constant_of_side = [&](std::size_t const i) {
+        return constant_of(tm, original_terms.normal_form(tm.get_args(original)[i]));
+    };
+    // An equality that is false is 0 = d, and the rule needs a factor that makes the right-hand side positive
+    auto const factor = is_equality ? constant_of_side(1) - constant_of_side(0) : Rational{1};
+    VERIFY(not is_zero(factor));
+    auto factors = to_alethe(factor);
+    if (normal_form != tm.get_false_term()) { factors += ' ' + to_alethe(abs(ratio(original, positive))); }
+    return alethe_step(name, term_writer.text(clause), std::format("la_generic :args ({})", factors));
+}
 
 std::string AletheArithmetic::equality_steps(std::string const & name, std::span<term_t const> const clause,
                                              term_t const equality) const {
@@ -53,7 +85,8 @@ std::string AletheArithmetic::equality_steps(std::string const & name, std::span
 }
 
 Rational AletheArithmetic::ratio(term_t const atom, term_t const other) const {
-    term_t const variable = variable_of(tm, monomials_of(tm, tm.get_args(atom)[0]).back());
+    term_t const normal_form = original_terms.normal_form(atom);
+    term_t const variable = variable_of(tm, monomials_of(tm, tm.get_args(normal_form)[0]).back());
     return coefficient(atom, variable) / coefficient(other, variable);
 }
 
@@ -61,7 +94,8 @@ Rational AletheArithmetic::coefficient(term_t const atom, term_t const variable)
     Rational result{0};
     Rational sign{1};
     for (term_t const side : tm.get_args(atom)) {
-        for (term_t const monomial : monomials_of(tm, side)) {
+        term_t const normal_form = original_terms.normal_form(side);
+        for (term_t const monomial : monomials_of(tm, normal_form)) {
             if (variable_of(tm, monomial) != variable) { continue; }
             result += tm.is_arithmetic_product(monomial) ? sign * tm.coeff_of_product(monomial) : sign;
         }

@@ -2,6 +2,7 @@
 #define SAMET_SMT_ALETHEARITHMETIC_HPP
 
 #include <frontend/smt/AlethePrinting.hpp>
+#include <frontend/smt/OriginalTerms.hpp>
 #include <numbers/Rationals.hpp>
 #include <terms/TermManager.hpp>
 
@@ -13,8 +14,13 @@ namespace samet::frontend::smt {
 /// Steps that use the rule la_generic, which checks that a linear combination of atoms is a contradiction
 class AletheArithmetic {
 public:
-    AletheArithmetic(AletheTermWriter const & term_writer, terms::TermManager const & tm)
-        : term_writer(term_writer), tm(tm) {}
+    AletheArithmetic(AletheTermWriter const & term_writer, terms::TermManager const & tm,
+                     OriginalTerms const & original_terms)
+        : term_writer(term_writer), tm(tm), original_terms(original_terms) {}
+
+    /// The steps for (cl (not o) n), where n is the normal form of o, which is an atom that la_generic can read, or its
+    /// negation
+    [[nodiscard]] std::string normal_form_steps(std::string const & name, terms::term_t formula) const;
 
     /// The steps for a clause that consists of the equality and the negations of atoms that imply it: another equality,
     /// two inequalities, or nothing if the equality is always true
@@ -29,6 +35,7 @@ public:
 private:
     AletheTermWriter const & term_writer;
     terms::TermManager const & tm;
+    OriginalTerms const & original_terms;
 };
 
 } // namespace samet::frontend::smt
