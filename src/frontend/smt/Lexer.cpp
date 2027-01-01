@@ -162,12 +162,12 @@ Token Lexer::read_string() {
                 advance();
                 continue;
             }
-            break;
+            return make_token(TokenKind::String, std::move(text), loc);
         }
         text.push_back(current());
         advance();
     }
-    return make_token(TokenKind::String, std::move(text), loc);
+    throw LexerError(loc, "Unterminated string");
 }
 
 Token Lexer::make_token(TokenKind const kind, std::string text, SourceLocation const loc) {

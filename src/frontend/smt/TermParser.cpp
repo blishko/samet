@@ -101,10 +101,13 @@ ParsedTerm TermParser::parse_term() {
         }
         void reduce_application() {
             VERIFY(not has_reduction());
-            VERIFY(not ctx_stack.is_empty());
+            auto const * const application =
+                ctx_stack.is_empty() ? nullptr : std::get_if<Stack::ApplicationFrame>(&ctx_stack.last());
+            if (not application or application->arguments.empty()) {
+                throw ParserError(token_stream.peek().location, "Expected a term");
+            }
             auto current_frame = std::move(ctx_stack.last());
             ctx_stack.pop();
-            VERIFY(std::holds_alternative<Stack::ApplicationFrame>(current_frame));
             auto & app_frame = std::get<Stack::ApplicationFrame>(current_frame);
             token_stream.expect(TokenKind::RParen);
             reduction = semantic_context.resolve_term(app_frame.op, app_frame.arguments);
@@ -196,23 +199,14 @@ ParsedTerm TermParser::parse_term() {
 }
 
 terms::type_t TermParser::parse_sort() {
-    auto const & next = token_stream.peek();
-    if (next.kind == TokenKind::Symbol) {
-        auto const result = semantic_context.get_type_for_symbol(next);
-        token_stream.consume();
-        return result;
-    }
-    TODO;
+    return semantic_context.get_type_for_symbol(token_stream.expect(TokenKind::Symbol));
 }
 
 std::vector<terms::type_t> TermParser::parse_sort_list() {
     std::vector<terms::type_t> sorts;
     token_stream.expect(TokenKind::LParen);
-    auto const & next = token_stream.peek();
-    if (next.kind == TokenKind::RParen) {
-        token_stream.consume();
-        return sorts;
-    }
-    TODO;
+    while (token_stream.peek().kind != TokenKind::RParen) { sorts.push_back(parse_sort()); }
+    token_stream.consume();
+    return sorts;
 }
 } // namespace samet::frontend::smt

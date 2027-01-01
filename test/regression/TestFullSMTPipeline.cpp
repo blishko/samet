@@ -136,12 +136,34 @@ TEST(SMT_LIB_ErrorStopsScript) {
     }
 }
 
+TEST(SMT_LIB_SyntaxErrors) {
+    for (std::string const script : {
+             "(assert)",
+             "(assert ())",
+             "(assert (not))",
+             "(assert (and))",
+             "(assert (let ((x)) x))",
+             "(assert (let ((x true))))",
+             "(assert (let () ))",
+             "(define-fun x () Real)",
+             "(declare-fun x () )",
+             "(declare-fun x () 5)",
+             "(declare-fun x () ())",
+             "(declare-fun x (5) Real)",
+             "(declare-fun x (",
+             "(declare-fun x (Foo) Real)",
+             "(set-info :source \"abc)\n(check-sat)\n", // The error is where the string starts
+         }) {
+        auto const output = run_until_error(script);
+        EXPECT_TRUE(output.starts_with("(error \"line 1, column "));
+    }
+}
+
 TEST(SMT_LIB_UnknownNames) {
     std::string const declarations = "(declare-fun x () Real)";
     for (std::string const command : {
              "(assert (< y 1.0))",
              "(assert (f x))",
-             "(assert (f))",
              "(assert (let ((y x)) (< x z)))",
              "(assert (and (let ((y x)) (< x y)) (< x y)))", // Outside the scope of the let
              "(declare-fun y () Foo)",

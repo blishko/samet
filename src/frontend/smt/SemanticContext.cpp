@@ -56,13 +56,7 @@ ParsedTerm SemanticContext::mk_decimal(std::string const & decimal_string) {
 
 ParsedTerm SemanticContext::resolve_term(Token const & op, std::span<ParsedTerm const> const args) {
     std::string const & name = op.text;
-    if (function_table.contains(name)) {
-        auto const & fun = function_table.get(name);
-        if (args.empty()) {
-            return {.normal_form = fun.symbol_term, .original = fun.symbol_term};
-        }
-        TODO;
-    }
+    if (function_table.contains(name)) { TODO; }
     if (function_templates.has(name)) {
         return resolve_defined_function(name, args);
     }
