@@ -34,6 +34,7 @@ Result Core::check_sat(std::vector<term_t> const & formulae) {
     substitutions = std::move(applied_substitutions);
     internalizer->internalize(rewritten);
     for (std::size_t i = 0; i < rewritten.size(); ++i) {
+        if (rewritten[i] == tm.get_true_term()) { continue; }
         assert_clause(sat::Clause{{boolean_module->get_sat_literal(rewritten[i])}}, Proof::Assertion{i});
     }
     return boolean_module->check_sat();
