@@ -2,6 +2,7 @@
 #define SAMET_TOKENSTREAM_HPP
 
 #include <frontend/smt/Lexer.hpp>
+#include <frontend/smt/ParserError.hpp>
 
 #include <utility>
 
@@ -25,11 +26,11 @@ public:
             consume();
             return false;
         }
-        throw LexerError(m_current.location, "Unexpected token");
+        throw ParserError(m_current.location, "Unexpected token");
     }
     Token expect(TokenKind const kind) {
         if (m_current.kind != kind) {
-            throw LexerError(m_current.location, "Unexpected token");
+            throw ParserError(m_current.location, "Unexpected token");
         }
         return consume();
     }
