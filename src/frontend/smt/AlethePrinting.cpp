@@ -19,6 +19,10 @@ std::string to_alethe(Rational const & value) {
                                 : std::format("{}/{}", value.num().pp(), value.den().pp());
 }
 
+std::string alethe_step(std::string_view const name, std::string_view const literals, std::string_view const rule) {
+    return std::format("(step {} (cl {}) :rule {})\n", name, literals, rule);
+}
+
 TermPrinterConfig::TermPrinterConfig(std::ostream & output, TermManager const & tm, FunctionTable const & functions,
                                      OriginalTerms const & original_terms)
     : output(output), tm(tm) {

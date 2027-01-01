@@ -10,6 +10,7 @@
 #include <iosfwd>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace samet::frontend::smt {
@@ -26,6 +27,9 @@ std::string join(auto const & elements, auto const & to_text) {
 
 /// Alethe has its own notation for numbers, such as 2.0 and -3/2
 std::string to_alethe(Rational const &);
+
+/// The text of a step; the text of the rule includes its premises and arguments
+std::string alethe_step(std::string_view name, std::string_view literals, std::string_view rule);
 
 /// Defines a name for each visited composite term
 class TermPrinterConfig : public terms::DefaultVisitorConfig {

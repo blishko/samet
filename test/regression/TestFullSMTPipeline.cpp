@@ -157,6 +157,19 @@ TEST(SMT_LIB_GetProof) {
     EXPECT_TRUE(output.contains("(step "));
 }
 
+// Writing the proof must not need stack space for each level
+TEST(SMT_LIB_GetProof_DeeplyNestedAssertion) {
+    std::string formula;
+    for (int i = 0; i < 20'000; ++i) { formula += "(or (and "; }
+    formula += "a";
+    for (int i = 0; i < 20'000; ++i) { formula += " a) b)"; }
+    auto const output = run("(set-option :produce-proofs true)(set-logic QF_LRA)"
+                            "(declare-fun a () Bool)(declare-fun b () Bool)"
+                            "(assert " + formula + ")(assert (not a))(assert (not b))(check-sat)(get-proof)");
+    EXPECT_TRUE(output.starts_with("unsat\n"));
+    EXPECT_TRUE(output.contains("(step "));
+}
+
 TEST(SMT_LIB_GetProof_NoCurrentProof) {
     for (std::string const script : {
              "(set-option :produce-proofs true)(set-logic QF_LRA)",

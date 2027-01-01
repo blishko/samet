@@ -1,5 +1,6 @@
 #include <frontend/smt/AletheProofWriter.hpp>
 
+#include <frontend/smt/AletheNormalForms.hpp>
 #include <frontend/smt/AlethePrinting.hpp>
 #include <numbers/Rationals.hpp>
 #include <terms/TermTypes.hpp>
@@ -31,9 +32,8 @@ public:
 private:
     using Clause = std::vector<term_t>;
 
-    /// The text of the rule includes its premises and arguments
     void write_step(std::string_view name, std::string_view literals, std::string_view rule);
-    void write_assumptions(Proof const &);
+    void write_assertions(Proof const &);
     void write_input_clause(std::string const & name, Proof::InputClause const &);
 
     // These write a clause that is true by the meaning of the term
@@ -65,7 +65,7 @@ std::string step_name(std::size_t const index) {
 }
 
 void AletheProofWriter::write(Proof const & proof) {
-    write_assumptions(proof);
+    write_assertions(proof);
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
         term_writer.define(std::visit([](auto const & step) { return std::span{step.clause}; }, proof.steps[i]));
         if (auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i])) {
@@ -80,11 +80,12 @@ void AletheProofWriter::write(Proof const & proof) {
 
 void AletheProofWriter::write_step(std::string_view const name, std::string_view const literals,
                                    std::string_view const rule) {
-    output << std::format("(step {} (cl {}) :rule {})\n", name, literals, rule);
+    output << alethe_step(name, literals, rule);
 }
 
-/// Alethe requires them at the beginning
-void AletheProofWriter::write_assumptions(Proof const & proof) {
+/// Writes the assumptions, which Alethe requires at the beginning, and the steps for their normal forms
+void AletheProofWriter::write_assertions(Proof const & proof) {
+    std::vector<term_t> formulas; // Those that are not their own normal forms
     for (std::size_t i = 0; i < proof.steps.size(); ++i) {
         auto const * const input = std::get_if<Proof::InputClause>(&proof.steps[i]);
         auto const * const assertion = input ? std::get_if<Proof::Assertion>(&input->origin) : nullptr;
@@ -94,15 +95,21 @@ void AletheProofWriter::write_assumptions(Proof const & proof) {
         auto const & clause = input->clause;
         VERIFY(normal_form == tm.get_false_term() ? clause.empty() : clause.size() == 1 and clause[0] == normal_form);
         term_writer.define(original);
-        bool const is_normal_form = original == normal_form;
+        term_t const formula = original_terms.without_not(original);
+        bool const is_normal_form = formula == normal_form;
+        if (not is_normal_form) { formulas.push_back(formula); }
         output << std::format("(assume {}{} {})\n", step_name(i), is_normal_form ? "" : ".1", text(original));
     }
+    write_normal_forms(output, term_writer, tm, original_terms, formulas);
 }
 
 void AletheProofWriter::write_input_clause(std::string const & name, Proof::InputClause const & input) {
     if (auto const * const assertion = std::get_if<Proof::Assertion>(&input.origin)) {
-        if (input.clause == Clause{original_terms.assertion(assertion->index)}) { return; } // Already the assumption
-        write_step(name, text(input.clause), std::format("hole :premises ({}.1)", name));
+        term_t const original = original_terms.assertion(assertion->index);
+        term_t const formula = original_terms.without_not(original);
+        if (formula == original_terms.normal_form(original)) { return; } // The assumption already has this name
+        write_step(name, text(input.clause),
+                   std::format("resolution :premises ({} {}.1)", normal_form_step(formula), name));
     } else if (auto const * const farkas = std::get_if<Proof::Farkas>(&input.origin)) {
         write_step(name, text(input.clause),
                    std::format("la_generic :args ({})", join(farkas->coefficients, to_alethe)));

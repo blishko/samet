@@ -1,0 +1,283 @@
+#include <frontend/smt/AletheNormalForms.hpp>
+
+#include <terms/TermTypes.hpp>
+#include <utils/Macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <functional>
+#include <map>
+#include <ostream>
+#include <ranges>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace samet::frontend::smt {
+
+using namespace samet::terms;
+
+namespace {
+using Literals = std::vector<term_t>;
+
+/// A rule of Alethe that gives (cl (not o) literals) for a formula o. The literals are terms as written or their
+/// negations.
+struct Axiom {
+    std::string rule;
+    Literals literals;
+};
+
+/// The literals that a step has besides (not o)
+struct DerivedClause {
+    std::string step;
+    std::set<term_t> literals;
+};
+
+/// The derivation of (cl (not o) n) for one formula o
+class Derivation {
+public:
+    Derivation(AletheTermWriter const &, TermManager const &, OriginalTerms const &, term_t formula);
+
+    [[nodiscard]] std::string text() const;
+    /// The arguments whose steps this derivation uses
+    [[nodiscard]] Literals const & used_arguments() const { return arguments; }
+private:
+    void derive();
+    /// The axioms that say what the operator of the formula means; none if there is no derivation for it yet
+    [[nodiscard]] std::vector<Axiom> axioms() const;
+    /// The axioms that are needed to derive the normal form
+    [[nodiscard]] std::vector<Axiom> select(std::vector<Axiom> const & axioms) const;
+    /// Derives the clause of the axiom with the normal forms of its literals
+    DerivedClause derive_with_normal_forms(Axiom const &);
+    /// The normal form of an ite, = or xor without simplifications is an AND of two ORs or an OR of two ANDs. This
+    /// derives them, one from each clause.
+    std::vector<DerivedClause> derive_parts(DerivedClause const & first, DerivedClause const & second);
+    /// Resolves the clauses in this order. If the term is not a constant or one of their literals, it is a new OR or
+    /// AND, which then replaces its arguments in the result.
+    DerivedClause derive_term(term_t term, std::vector<DerivedClause> clauses);
+    /// Resolves the clauses in this order
+    DerivedClause add_resolution(std::vector<DerivedClause> const & clauses);
+    DerivedClause add_clause(std::set<term_t> const & literals, std::string const & rule);
+    std::string add_step(std::string const & literals, std::string const & rule);
+
+    [[nodiscard]] term_t normal_form_of(term_t literal) const;
+    [[nodiscard]] std::set<term_t> without_false(std::set<term_t> literals) const;
+
+    struct Step {
+        std::string name;
+        std::string literals;
+        std::string rule;
+    };
+
+    AletheTermWriter const & term_writer;
+    TermManager const & tm;
+    OriginalTerms const & original_terms;
+    term_t const formula;
+    term_t const not_formula;
+    term_t const normal_form;
+    std::vector<Step> steps; // The last one is the step for the formula
+    Literals arguments;
+};
+
+Derivation::Derivation(AletheTermWriter const & term_writer, TermManager const & tm,
+                       OriginalTerms const & original_terms, term_t const formula)
+    : term_writer(term_writer), tm(tm), original_terms(original_terms), formula(formula),
+      not_formula(opposite_term(formula)), normal_form(normal_form_of(formula)) {
+    VERIFY(formula == original_terms.without_not(formula) and formula != normal_form);
+    derive();
+    steps.back().name = normal_form_step(formula);
+}
+
+std::string Derivation::text() const {
+    std::string result;
+    for (auto const & [name, literals, rule] : steps) { result += alethe_step(name, literals, rule); }
+    return result;
+}
+
+void Derivation::derive() {
+    auto const axioms = this->axioms();
+    if (axioms.empty()) {
+        add_clause(without_false({normal_form}), "hole");
+        return;
+    }
+    std::vector<DerivedClause> clauses;
+    for (Axiom const & axiom : select(axioms)) { clauses.push_back(derive_with_normal_forms(axiom)); }
+    // For (or c e) and (not c), the resolution must end with (not c), because the other clause adds c
+    auto const size_of = [](DerivedClause const & clause) { return clause.literals.size(); };
+    std::ranges::sort(clauses, std::greater{}, size_of);
+    // Without simplifications, an ite, = or xor has two clauses with two literals. So does (ite c t t), which is t.
+    if (clauses.size() == 2 and size_of(clauses[1]) == 2 and not clauses[1].literals.contains(normal_form)) {
+        clauses = derive_parts(clauses[0], clauses[1]);
+    }
+    auto const literals = derive_term(normal_form, clauses).literals;
+    bool const is_false = normal_form == tm.get_false_term();
+    VERIFY(is_false ? literals.empty() : literals.size() == 1 and literals.contains(normal_form));
+}
+
+std::vector<Axiom> Derivation::axioms() const {
+    term_t const original = positive_term(formula);
+    VERIFY(tm.get_kind(original) == Kind::APP_TERM); // Any other term is its own normal form
+    auto const op = term_writer.text(tm.get_fnc_symbol(original));
+    Literals const args(std::from_range, tm.get_args(original));
+    Literals const not_args(std::from_range, args | std::views::transform(opposite_term));
+    bool const is_binary = args.size() == 2;
+    bool const is_implies = op == "=>" and is_binary;
+    bool const is_xor = op == "xor" and is_binary;
+    bool const is_iff = op == "=" and is_binary and tm.get_type(args[0]) == type_t::bool_type();
+    auto const for_each_arg = [](std::string_view const rule, Literals const & literals) {
+        std::vector<Axiom> axioms;
+        for (std::size_t i = 0; i < literals.size(); ++i) {
+            axioms.push_back({std::format("{} :args ({})", rule, i), {literals[i]}});
+        }
+        return axioms;
+    };
+    if (not is_negated(formula)) {
+        if (op == "false") { return {{"false", {}}}; }
+        if (op == "or") { return {{"or_pos", args}}; }
+        if (op == "and") { return for_each_arg("and_pos", args); }
+        if (is_implies) { return {{"implies_pos", {not_args[0], args[1]}}}; }
+        if (op == "ite") { return {{"ite_pos1", {args[0], args[2]}}, {"ite_pos2", {not_args[0], args[1]}}}; }
+        if (is_xor) { return {{"xor_pos1", {args[0], args[1]}}, {"xor_pos2", {not_args[0], not_args[1]}}}; }
+        if (is_iff) { return {{"equiv_pos1", {args[0], not_args[1]}}, {"equiv_pos2", {not_args[0], args[1]}}}; }
+    } else {
+        if (op == "true") { return {{"true", {}}}; }
+        if (op == "or") { return for_each_arg("or_neg", not_args); }
+        if (op == "and") { return {{"and_neg", not_args}}; }
+        if (is_implies) { return {{"implies_neg1", {args[0]}}, {"implies_neg2", {not_args[1]}}}; }
+        if (op == "ite") { return {{"ite_neg1", {args[0], not_args[2]}}, {"ite_neg2", {not_args[0], not_args[1]}}}; }
+        if (is_xor) { return {{"xor_neg1", {args[0], not_args[1]}}, {"xor_neg2", {not_args[0], args[1]}}}; }
+        if (is_iff) { return {{"equiv_neg1", {not_args[0], not_args[1]}}, {"equiv_neg2", {args[0], args[1]}}}; }
+    }
+    return {};
+}
+
+std::vector<Axiom> Derivation::select(std::vector<Axiom> const & axioms) const {
+    std::map<std::set<term_t>, Axiom> needed; // By the normal forms of the literals
+    for (Axiom const & axiom : axioms) {
+        std::set<term_t> literals;
+        for (term_t const literal : axiom.literals) { literals.insert(normal_form_of(literal)); }
+        literals.erase(tm.get_false_term());
+        auto const has_opposite = [&](term_t const literal) { return literals.contains(opposite_term(literal)); };
+        if (literals.contains(tm.get_true_term()) or std::ranges::any_of(literals, has_opposite)) { continue; }
+        // If the formula is false, one axiom without literals or two with opposite literals are enough
+        if (literals.empty()) { return {axiom}; }
+        if (literals.size() == 1) {
+            auto const opposite = needed.find({opposite_term(*literals.begin())});
+            if (opposite != needed.end()) { return {opposite->second, axiom}; }
+        }
+        needed.emplace(literals, axiom);
+    }
+    return {std::from_range, needed | std::views::values};
+}
+
+DerivedClause Derivation::derive_with_normal_forms(Axiom const & axiom) {
+    std::set<term_t> literals;
+    for (term_t const literal : axiom.literals) { literals.insert(original_terms.without_not(literal)); }
+    Literals clause{not_formula};
+    clause.append_range(axiom.literals);
+    std::vector<DerivedClause> clauses{{add_step(term_writer.text(clause), axiom.rule), literals}};
+    for (term_t const argument : literals) {
+        term_t const argument_normal_form = normal_form_of(argument);
+        if (argument == argument_normal_form) { continue; }
+        arguments.push_back(argument);
+        clauses.push_back({normal_form_step(argument), without_false({opposite_term(argument), argument_normal_form})});
+    }
+    return add_resolution(clauses);
+}
+
+std::vector<DerivedClause> Derivation::derive_parts(DerivedClause const & first, DerivedClause const & second) {
+    Literals parts(std::from_range, tm.get_args(normal_form));
+    VERIFY(parts.size() == 2);
+    if (is_negated(normal_form)) { parts = {opposite_term(parts[0]), opposite_term(parts[1])}; }
+    auto const is_in_first = [&](term_t const literal) { return first.literals.contains(literal); };
+    if (std::ranges::none_of(tm.get_args(parts[0]), is_in_first)) { std::swap(parts[0], parts[1]); }
+    return {derive_term(parts[0], {first}), derive_term(parts[1], {second})};
+}
+
+DerivedClause Derivation::derive_term(term_t const term, std::vector<DerivedClause> clauses) {
+    bool const is_literal =
+        std::ranges::any_of(clauses, [&](DerivedClause const & clause) { return clause.literals.contains(term); });
+    if (tm.get_kind(term) != Kind::OR_TERM or is_literal) { return add_resolution(clauses); }
+    auto const args = tm.get_args(term);
+    if (is_negated(term)) {
+        Literals or_pos{term};
+        or_pos.append_range(args);
+        clauses.insert(clauses.begin(), {add_step(term_writer.text(or_pos), "or_pos"), {or_pos.begin(), or_pos.end()}});
+    } else {
+        for (std::size_t i = 0; i < args.size(); ++i) {
+            // For an argument (not a), the rule needs (not (not a)), which is a in the clause
+            auto const or_neg = std::format("{} (not {})", term_writer.text(term), term_writer.text(args[i]));
+            clauses.push_back({add_step(or_neg, std::format("or_neg :args ({})", i)), {term, opposite_term(args[i])}});
+        }
+    }
+    return add_resolution(clauses);
+}
+
+DerivedClause Derivation::add_resolution(std::vector<DerivedClause> const & clauses) {
+    VERIFY(not clauses.empty());
+    if (clauses.size() == 1) { return clauses.front(); }
+    auto literals = clauses.front().literals;
+    for (DerivedClause const & clause : clauses | std::views::drop(1)) {
+        auto const pivot = std::ranges::find_if(
+            clause.literals, [&](term_t const literal) { return literals.contains(opposite_term(literal)); });
+        VERIFY(pivot != clause.literals.end());
+        literals.erase(opposite_term(*pivot));
+        for (term_t const literal : clause.literals) {
+            if (literal != *pivot) { literals.insert(literal); }
+        }
+    }
+    auto const names = join(clauses, [](DerivedClause const & clause) { return clause.step; });
+    return add_clause(literals, std::format("resolution :premises ({})", names));
+}
+
+DerivedClause Derivation::add_clause(std::set<term_t> const & literals, std::string const & rule) {
+    Literals clause{not_formula};
+    clause.append_range(literals);
+    return {add_step(term_writer.text(clause), rule), literals};
+}
+
+std::string Derivation::add_step(std::string const & literals, std::string const & rule) {
+    auto const name = std::format("{}.{}", normal_form_step(formula), steps.size() + 1);
+    steps.push_back({.name = name, .literals = literals, .rule = rule});
+    return name;
+}
+
+term_t Derivation::normal_form_of(term_t const literal) const {
+    term_t const positive = original_terms.normal_form(positive_term(literal));
+    return is_negated(literal) ? opposite_term(positive) : positive;
+}
+
+std::set<term_t> Derivation::without_false(std::set<term_t> literals) const {
+    literals.erase(tm.get_false_term());
+    return literals;
+}
+} // namespace
+
+void write_normal_forms(std::ostream & output, AletheTermWriter & term_writer, TermManager const & tm,
+                        OriginalTerms const & original_terms, std::span<term_t const> const formulas) {
+    std::map<term_t, std::string> steps; // For each formula whose step is needed
+    for (term_t const formula : formulas) { steps.try_emplace(formula); }
+    // An application has a larger index than its arguments, so this loop also reaches the formulas that it adds
+    for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
+        auto const & [formula, text] = *it;
+        Derivation const derivation{term_writer, tm, original_terms, formula};
+        it->second = derivation.text();
+        for (term_t const argument : derivation.used_arguments()) {
+            VERIFY(index_of(argument) < index_of(formula));
+            steps.try_emplace(argument);
+        }
+    }
+    for (auto const & [formula, text] : steps) {
+        term_writer.define(original_terms.normal_form(positive_term(formula)));
+        output << text;
+    }
+}
+
+std::string normal_form_step(term_t const formula) {
+    return std::format("{}{}", is_negated(formula) ? 'n' : 'p', index_of(formula));
+}
+
+} // namespace samet::frontend::smt

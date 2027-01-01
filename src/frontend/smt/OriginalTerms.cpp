@@ -44,6 +44,16 @@ bool OriginalTerms::is_negation(term_t const original) const {
            term_manager.get_fnc_symbol(original) == it->second;
 }
 
+term_t OriginalTerms::without_not(term_t term) const {
+    bool is_opposite = is_negated(term);
+    term = positive_term(term);
+    while (is_negation(term)) {
+        term = term_manager.get_args(term).front();
+        is_opposite = not is_opposite;
+    }
+    return is_opposite ? opposite_term(term) : term;
+}
+
 void OriginalTerms::record_assertion(ParsedTerm const & assertion) {
     VERIFY(assertion.original and normal_form(*assertion.original) == assertion.normal_form);
     assertions.push_back(*assertion.original);

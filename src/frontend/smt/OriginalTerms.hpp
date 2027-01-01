@@ -36,6 +36,9 @@ public:
     /// applications must be recorded.
     [[nodiscard]] terms::term_t normal_form(terms::term_t original) const;
 
+    /// Applications of not at the top become the sign of the term
+    [[nodiscard]] terms::term_t without_not(terms::term_t) const;
+
     /// The function symbols of the recorded applications
     [[nodiscard]] std::unordered_map<std::string, terms::term_t> const & operator_symbols() const { return operators; }
 private:

@@ -1,0 +1,6 @@
+(set-option :produce-proofs true)
+(set-logic QF_LRA)
+(assert true)
+(assert (not true))
+(check-sat)
+(get-proof)
